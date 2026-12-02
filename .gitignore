@@ -42,3 +42,10 @@ devcert.pfx
 *.cer
 *.msix
 *.msixbundle
+
+# Signing keys (e.g. the Tauri updater key lives in ~/.tauri, never in the repo).
+*.key
+*.pem
+*.p12
+*.jks
+*.keystore
