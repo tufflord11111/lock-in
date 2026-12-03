@@ -54,7 +54,7 @@
 
         "sessionHistory": {
           "$entry": {
-            "minutes": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+            "minutes": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 300" },
             "bailedOut": { ".validate": "newData.isBoolean()" },
             "status": { ".validate": "newData.isString()" },
             ".validate": "!newData.hasChild('bailedOut') || (newData.child('bailedOut').val() === true && newData.child('minutes').val() === 0)"
@@ -63,7 +63,7 @@
 
         "androidSessionHistory": {
           "$entry": {
-            "minutes": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+            "minutes": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 240" },
             "bailedOut": { ".validate": "newData.isBoolean()" },
             "status": { ".validate": "newData.isString()" },
             "reason": { ".validate": "newData.isString()" },
