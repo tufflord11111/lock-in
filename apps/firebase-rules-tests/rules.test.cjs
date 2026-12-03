@@ -120,6 +120,22 @@ async function check(name, expect, fn) {
       return snap;
     });
 
+  // ── 1.3.1 security pass: usernames claim/release schema, negative cases ───
+  // bob has no users/bob node and no handle, so the only thing that can
+  // refuse these claims is the ^[a-z0-9_]{1,20}$ key check.
+  await check("usernames: claiming a key with uppercase/hyphen is rejected", "fail",
+    () => set(ref(bob, "usernames/Bad-Name"), "bob"));
+  await check("usernames: claiming a 21-char key is rejected", "fail",
+    () => set(ref(bob, `usernames/${"a".repeat(21)}`), "bob"));
+  await check("usernames: claiming a key for ANOTHER uid is rejected", "fail",
+    () => set(ref(bob, "usernames/bob_for_alice"), "alice"));
+  await check("usernames: releasing someone else's handle is rejected", "fail",
+    () => remove(ref(bob, "usernames/carol")));
+  await check("usernames: overwriting someone else's handle is rejected", "fail",
+    () => set(ref(bob, "usernames/carol"), "bob"));
+  await check("usernames: anonymous point-read is rejected", "fail",
+    () => get(ref(env.unauthenticatedContext().database(), "usernames/carol")));
+
   // ── 1.2.4 legacy handle migration: useHandleProfile.ts reserveHandleUpdates ─
   const reserveUpdates = (uid, handle) => ({
     [`users/${uid}/config/username`]: handle,
@@ -164,6 +180,17 @@ async function check(name, expect, fn) {
       },
       "users/erin/history/2026-09-17": increment(5),
     }));
+  // ── 1.3.1 security pass: emergencyUnlock/expiry is immutable for the owner ─
+  // Only a full users/$uid delete may remove it (covered by Delete Account above).
+  await check("emergencyUnlock/expiry: owner changing it is rejected", "fail",
+    () => set(ref(erin, "users/erin/emergencyUnlock/expiry"), Date.now()));
+  await check("emergencyUnlock/expiry: owner removing it is rejected", "fail",
+    () => remove(ref(erin, "users/erin/emergencyUnlock")));
+  await check("emergencyUnlock/expiry: owner nulling it inside a multi-path update is rejected", "fail",
+    () => update(ref(erin), { "users/erin/config/focusActive": false, "users/erin/emergencyUnlock/expiry": null }));
+  await check("emergencyUnlock/expiry: another uid writing it is rejected", "fail",
+    () => set(ref(alice, "users/erin/emergencyUnlock/expiry"), 0));
+
   await check("Session end shape written by ANOTHER uid is denied", "fail",
     () => update(ref(alice), {
       "users/erin/config/focusActive": false,
@@ -330,6 +357,18 @@ async function check(name, expect, fn) {
     () => push(ref(anon, "research/payIntent"), pay({ email: "a@b.c" })));
   await check("research/payIntent: a client-chosen ts is rejected", "fail",
     () => push(ref(anon, "research/payIntent"), pay({ ts: 1_700_000_000_000 })));
+  await check("research/payIntent: v other than 1 is rejected", "fail",
+    () => push(ref(anon, "research/payIntent"), pay({ v: 2 })));
+  await check("research/payIntent: a missing child is rejected", "fail",
+    () => push(ref(anon, "research/payIntent"), { plan: "pack-pro-3sgd", v: 1 }));
+  await check("research/payIntent: point read of one record is rejected", "fail",
+    () => get(ref(anon, "research/payIntent/anything")));
+  await check("research/payIntent: deleting an existing record is rejected", "fail",
+    async () => {
+      const r = push(ref(anon, "research/payIntent"));
+      await set(r, pay());
+      await remove(r);
+    });
 
   // Opening research/* must not have opened anything else.
   await check("anonymous write to users/* is still rejected", "fail",
