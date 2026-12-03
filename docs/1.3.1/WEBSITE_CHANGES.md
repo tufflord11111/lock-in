@@ -41,7 +41,21 @@ These go beyond the brief's list, but the page would be wrong without them:
 - Recommended, same line: also remove "full history". History stays free (ground rule), and listing it as Pro contradicts that.
 - Leave the `payIntent` button and `research/payIntent` as they are (decision 6).
 
-## 6. Check before publishing
+## 6. index.html — download section: Microsoft Store first, installer second (decided 25 Nov)
+
+Make the Microsoft Store the main download, the direct installer a secondary link. Reason: the Store build is signed by Microsoft, so new users don't get the SmartScreen "Windows protected your PC / unknown publisher" prompt that the unsigned installer shows, and we are not buying a code-signing certificate.
+
+- **Primary button:** the official "Get it from Microsoft" badge (Microsoft's badge artwork, used per Microsoft's badge guidelines) linking to the Store listing: `https://apps.microsoft.com/detail/9NLTDHKLPJ97` (Store ID 9NLTDHKLPJ97, as in Partner Center). Replace every current primary "Download" button that points at GitHub/the MSI/the setup.exe (hero, pricing/footer CTAs, any nav button).
+- **Secondary link, directly under it, smaller:** "Can't use the Microsoft Store? Download the installer (.exe)" → `https://github.com/tufflord11111/lock-in/releases/latest/download/Lock-In_1.3.1_x64-setup.exe`. One line under it: "Windows may show a SmartScreen prompt for the installer: click More info → Run anyway." Keep it factual; do NOT say the installer or app is "safe", "clean" or "verified by antivirus".
+- **One line for both:** "Pick one: the Microsoft Store version and the installer version are separate apps. Your account, streak and Pack sync either way."
+- Show the version and size only for the installer link (Store handles its own). Update them to 1.3.1 and the real size of `Lock-In_1.3.1_x64-setup.exe` (12,708,484 bytes ≈ 12.1 MB).
+- Remove any remaining MSI download link (the updater only uses NSIS; MSI users ended up with two installs).
+- Any FAQ/help text about "Windows protected your PC" should now say: "Install from the Microsoft Store to avoid this prompt. If you use the installer, click More info → Run anyway."
+
+**Timing:** this goes out in the same release-day push, but only after the Store 1.3.1 update is published (Partner Center "Publish now") and the GitHub release is public, so neither link points at an old or missing build. Before pushing: open both links in a private window and confirm the Store page shows the new version and the installer link downloads 1.3.1.
+
+## 7. Check before publishing
 
 - No page names 1.3.1 features as shipped before 1.3.1 is published.
 - Search the site for the banned phrases above; none may appear.
+- Click the Store badge and the installer link once from the live site after the push.
