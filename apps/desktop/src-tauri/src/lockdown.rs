@@ -28,6 +28,10 @@ pub enum Action {
     },
     SoftClose { browser: &'static str },
     ForceClose { browser: &'static str },
+    /// It went away by itself after WM_CLOSE, before the force.
+    Exited { browser: &'static str },
+    /// Warned, then covered before the close: the warning is over.
+    Cleared { browser: &'static str },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -94,6 +98,10 @@ pub struct Tick<'a> {
     /// The browser's latest beat counting for this session's account, if any:
     /// None when coverage.rs finds it isn't fully covered.
     pub last_beat: &'a dyn Fn(&str) -> Option<u64>,
+    /// Not covered, but not to be warned about yet: nothing on screen to cover,
+    /// or a grace that hasn't run out (coverage::Grace). Only keeps a browser
+    /// from being warned; it never ends a warning or a close.
+    pub held: &'a dyn Fn(&str) -> bool,
     pub fresh_ms: u64,
 }
 
@@ -136,12 +144,16 @@ impl Tracker {
                 entry.had_beat = true;
             }
             let fresh = beating || in_wake_grace;
+            let held = (t.held)(browser.id);
             // Lockdown closes anything without a beat. Otherwise only a browser
             // that had Web Guard and lost it, and only online, per the decision.
             let acts = t.lockdown || (entry.had_beat && t.blocks_sites && t.online);
             let was_running = entry.was_running;
             entry.was_running = t.running.contains(&browser.id);
             if !t.running.contains(&browser.id) {
+                if let Phase::Closing { .. } = entry.phase {
+                    actions.push(Action::Exited { browser: browser.id });
+                }
                 entry.phase = match entry.phase {
                     Phase::Closing { .. } | Phase::Closed { .. } => Phase::Closed { relaunched_at: None },
                     _ => Phase::Clear,
@@ -150,7 +162,7 @@ impl Tracker {
             }
             match entry.phase {
                 Phase::Clear => {
-                    if !fresh && acts {
+                    if !fresh && acts && !held {
                         if first_tick || was_running {
                             entry.phase = Phase::Warned { close_at: t.now + WARN_MS };
                             actions.push(Action::Warn { browser: browser.id, lost_web_guard: entry.had_beat });
@@ -162,6 +174,8 @@ impl Tracker {
                 Phase::Starting { warn_at } => {
                     if fresh || !acts {
                         entry.phase = Phase::Clear;
+                    } else if held {
+                        // Waits; warned once the hold ends.
                     } else if t.now >= warn_at {
                         entry.phase = Phase::Warned { close_at: t.now + WARN_MS };
                         actions.push(Action::Warn { browser: browser.id, lost_web_guard: entry.had_beat });
@@ -170,6 +184,9 @@ impl Tracker {
                 Phase::Warned { close_at } => {
                     if fresh || !acts {
                         entry.phase = Phase::Clear;
+                        if fresh {
+                            actions.push(Action::Cleared { browser: browser.id });
+                        }
                     } else if t.now >= close_at {
                         entry.banned = entry.had_beat;
                         entry.phase = Phase::Closing { force_at: t.now + FORCE_AFTER_MS };
@@ -222,6 +239,7 @@ mod tests {
                 online: true,
                 running,
                 last_beat: beats,
+                held: &|_| false,
                 fresh_ms: 60_000,
             };
             for a in tracker.tick(&t) {
@@ -272,6 +290,7 @@ mod tests {
                 online: true,
                 running,
                 last_beat: &no_beats,
+                held: &|_| false,
                 fresh_ms: 60_000,
             };
             got.extend(t.tick(&tick).into_iter().map(|a| (now, a)));
@@ -297,6 +316,7 @@ mod tests {
                 online: true,
                 running: &["edge", "opera_gx"],
                 last_beat: &no_beats,
+                held: &|_| false,
                 fresh_ms: 60_000,
             };
             got.extend(t.tick(&tick));
@@ -358,7 +378,41 @@ mod tests {
         let mut t = Tracker::default();
         run(&mut t, 0, 4_000, &["chrome"], &no_beats);
         let beats = |_: &str| Some(5_000);
-        assert!(run(&mut t, 5_000, 30_000, &["chrome"], &beats).is_empty());
+        // Said once, on the tick the beat arrives (logged as lockdown-cleared).
+        assert_eq!(run(&mut t, 5_000, 30_000, &["chrome"], &beats), vec![(5_000, Action::Cleared { browser: "chrome" })]);
+    }
+
+    #[test]
+    fn a_warning_that_ends_without_cover_is_not_called_cleared() {
+        // Closed by hand: no Cleared.
+        let mut t = Tracker::default();
+        run(&mut t, 0, 5_000, &["firefox"], &no_beats);
+        assert!(run(&mut t, 6_000, 20_000, &[], &no_beats).is_empty());
+        // Gone offline mid-warning: the rule stops applying, but it isn't covered.
+        let mut t = Tracker::default();
+        let beats = |_: &str| Some(0);
+        let got = run_plain(&mut t, 1_000, 62_000, true, true, &beats);
+        assert_eq!(got, vec![(60_000, Action::Warn { browser: "chrome", lost_web_guard: true })]);
+        assert!(run_plain(&mut t, 63_000, 80_000, false, true, &beats).is_empty());
+        // Not warned at all, then covered: nothing either.
+        let mut t = Tracker::default();
+        run(&mut t, 0, 2_000, &[], &no_beats);
+        run(&mut t, 3_000, 4_000, &["chrome"], &no_beats);
+        assert!(run(&mut t, 5_000, 10_000, &["chrome"], &|_: &str| Some(5_000)).is_empty());
+    }
+
+    #[test]
+    fn a_browser_that_exits_after_the_soft_close_is_reported_as_exited_not_forced() {
+        let mut t = Tracker::default();
+        let got = run(&mut t, 0, 10_000, &["firefox"], &no_beats);
+        assert_eq!(got.last(), Some(&(10_000, Action::SoftClose { browser: "firefox" })));
+        let got = run(&mut t, 11_000, 15_000, &[], &no_beats);
+        assert_eq!(got, vec![(11_000, Action::Exited { browser: "firefox" })]);
+        // One that doesn't exit is forced, with no Exited.
+        let mut t = Tracker::default();
+        let got = run(&mut t, 0, 13_000, &["firefox"], &no_beats);
+        assert!(got.contains(&(12_000, Action::ForceClose { browser: "firefox" })));
+        assert!(!got.iter().any(|(_, a)| matches!(a, Action::Exited { .. })));
     }
 
     #[test]
@@ -424,6 +478,7 @@ mod tests {
                 online,
                 running: &["chrome"],
                 last_beat: beats,
+                held: &|_| false,
                 fresh_ms: 60_000,
             };
             for a in tracker.tick(&t) {
@@ -501,7 +556,7 @@ mod tests {
         let mut t = Tracker::default();
         let mut got = Vec::new();
         let mut now = 1_000;
-        while now <= 60_000 {
+        while now <= 70_000 {
             let tick = Tick {
                 now,
                 lockdown: false,
@@ -509,6 +564,7 @@ mod tests {
                 online: true,
                 running: &["chrome"],
                 last_beat: &|_| Some(0),
+                held: &|_| false,
                 fresh_ms: crate::heartbeat::FRESH_MS,
             };
             got.extend(t.tick(&tick).into_iter().map(|a| (now, a)));
@@ -521,6 +577,49 @@ mod tests {
             (45_000, Action::SoftClose { browser: "chrome" }),
             (47_000, Action::ForceClose { browser: "chrome" }),
         ]);
+    }
+
+    #[test]
+    fn a_held_browser_isnt_warned_until_the_hold_ends() {
+        let mut t = Tracker::default();
+        let mut got = Vec::new();
+        for now in (0..=20_000u64).step_by(1_000) {
+            let tick = Tick {
+                now,
+                lockdown: true,
+                blocks_sites: true,
+                online: true,
+                running: &["edge"],
+                last_beat: &no_beats,
+                held: &|_| now < 4_000,
+                fresh_ms: 60_000,
+            };
+            got.extend(t.tick(&tick).into_iter().map(|a| (now, a)));
+        }
+        // Running all along, so warned as soon as the hold ends; closed 10 s on.
+        assert_eq!(got[0], (4_000, Action::Warn { browser: "edge", lost_web_guard: false }));
+        assert_eq!(got[1], (14_000, Action::SoftClose { browser: "edge" }));
+    }
+
+    #[test]
+    fn a_hold_never_ends_a_warning_that_has_started() {
+        let mut t = Tracker::default();
+        let mut got = Vec::new();
+        for now in (0..=12_000u64).step_by(1_000) {
+            let tick = Tick {
+                now,
+                lockdown: true,
+                blocks_sites: true,
+                online: true,
+                running: &["edge"],
+                last_beat: &no_beats,
+                held: &|_| now >= 2_000,
+                fresh_ms: 60_000,
+            };
+            got.extend(t.tick(&tick).into_iter().map(|a| (now, a)));
+        }
+        assert_eq!(got[0], (0, Action::Warn { browser: "edge", lost_web_guard: false }));
+        assert!(got.contains(&(10_000, Action::SoftClose { browser: "edge" })));
     }
 
     #[test]

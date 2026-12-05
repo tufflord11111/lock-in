@@ -2,12 +2,14 @@ import { initializeApp } from "firebase/app";
 import { getDatabase, ref, onValue, update, set, forceWebSockets } from "firebase/database";
 import { getAuth, onAuthStateChanged, signOut } from "firebase/auth/web-extension";
 import { buildRules, sameRules } from "./dnrRules.js";
-import { withMirrors, archivePattern } from "./mirrors.js";
+import { withMirrors, archivePattern, archiveRules } from "./mirrors.js";
 import MIRRORS from "./mirrors.json";
-import { browserFromBrands, BEAT_URL, beatBody, WINDOW_TYPES } from "./beat.js";
+import { browserFromBrands, BEAT_URL, beatBody, WINDOW_TYPES, oneAtATime, soon } from "./beat.js";
 import { isLocked, signOutClears } from "./lockState.js";
 import { nextHold, holdUntil, nextDesktopHold, laterHoldUntil } from "./sessionHold.js";
 import { sessionSiteList, permanentSiteList, freezeSessionSites, effectiveSites } from "./sessionSites.js";
+import { guardInputsKey } from "./guardInputs.js";
+import { makeBadge } from "./badge.js";
 
 // ─── Firebase Config ──────────────────────────────────────────────────────────
 const firebaseConfig = {
@@ -156,6 +158,8 @@ function persistGuardState() {
 let permanentBlocklist = [];
 let userUnsub = null;
 let heartbeatInterval = null;
+// guardInputsKey of the last snapshot acted on; null makes the next one count.
+let lastInputs = null;
 // True only once a server snapshot has shown users/{uid}/config. Nothing is
 // written under the user's node until then: a heartbeat sent before that
 // check recreated users/{uid} after Delete Account removed it.
@@ -216,6 +220,11 @@ function startLockInSession(uid) {
       heartbeatInterval = setInterval(pulseHeartbeat, 30000);
     }
 
+    // A write elsewhere under users/{uid} changes nothing here (guardInputs.js).
+    const inputs = guardInputsKey(data);
+    if (inputs === lastInputs) return;
+    lastInputs = inputs;
+
     unlockExpiry =
       typeof data.emergencyUnlock?.expiry === "number" ? data.emergencyUnlock.expiry : null;
     manualLock = data.isLocked === true;
@@ -248,6 +257,9 @@ function startLockInSession(uid) {
     );
     console.log("[Blocker] Full active list:", activeDynamicBlacklist);
     updateBadge();
+    // Tell the desktop app at once: a session starting is when it checks every
+    // browser, and a check-in from before it may be about to go stale.
+    beatShortly();
   });
 }
 
@@ -295,6 +307,7 @@ function detachFirebase() {
   userUnsub = null;
   heartbeatInterval = null;
   profileConfirmed = false;
+  lastInputs = null;
   activeUid = null;
 }
 
@@ -361,7 +374,8 @@ function pulseHeartbeat() {
 // Tell the desktop app on this PC we're here and which browser this is. Local
 // only, so it works offline. No app listening just means this fails quietly.
 // Signed out there's no uid, which tells the app this copy isn't enforcing.
-async function beatToDesktop() {
+// One at a time (beatToDesktop below), so `locked` is read after the last reply.
+async function sendBeat() {
   await hydrating;
   const uid = activeUid || storedUid || null;
   const incognitoAllowed = await chrome.extension.isAllowedIncognitoAccess();
@@ -377,6 +391,8 @@ async function beatToDesktop() {
   try {
     const res = await fetch(BEAT_URL, {
       method: "POST",
+      // Check-ins queue behind each other: one stuck on a hung app must not hold the rest.
+      signal: AbortSignal.timeout(5_000),
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(beatBody({
         browser,
@@ -405,6 +421,7 @@ async function beatToDesktop() {
     beatShortly();
   }
 }
+const beatToDesktop = oneAtATime(sendBeat);
 
 // A random id for this profile, kept in its own storage, so the app can tell
 // two profiles of one browser apart. Not tied to the account or the PC.
@@ -426,15 +443,13 @@ function profileId() {
 }
 
 // A new window is counted at once, so the app doesn't take it for one Web
-// Guard can't see. Bursts (a session restore) send one beat.
-let beatSoon = null;
-function beatShortly() {
-  clearTimeout(beatSoon);
-  beatSoon = setTimeout(beatToDesktop, 300);
-}
+// Guard can't see. Bursts (a session restore) send one beat, 300 ms after the
+// first event of the burst: later events don't push it back (beat.js soon).
+const beatShortly = soon(beatToDesktop, 300);
 chrome.windows.onCreated.addListener(beatShortly);
-// The app counts a beat older than 35 s as gone. The keepAlive alarm (about
-// every 30 s) wakes the worker; while it is awake it also beats every 15 s.
+// The app counts a beat older than 45 s as gone (35 s before 1.3.2). The
+// keepAlive alarm (about every 30 s) wakes the worker; while it is awake it
+// also beats every 15 s, straight into the queue, whatever else is happening.
 setInterval(beatToDesktop, 15_000);
 chrome.windows.onRemoved.addListener(beatShortly);
 
@@ -450,14 +465,11 @@ function getBlockUrl() {
 // (the manifest default) has its brackets further out and shorter, and a
 // smaller grey dot, so the state is not colour alone. No badge: at 16 px it
 // covered the mark. The title carries the state in words, for hover and
-// screen readers.
-const ICON_LOCKED = { 16: "icon16.png", 32: "icon32.png", 48: "icon48.png", 128: "icon128.png" };
-const ICON_IDLE = { 16: "icon16-idle.png", 32: "icon32-idle.png", 48: "icon48-idle.png", 128: "icon128-idle.png" };
-
-function updateBadge() {
-  const locked = isLockedNow();
-  chrome.action.setIcon({ path: locked ? ICON_LOCKED : ICON_IDLE }).catch(() => {});
-  chrome.action.setTitle({ title: locked ? "Lock-In: locked in" : "Lock-In: idle" }).catch(() => {});
+// screen readers. Set only when the state shown changes (badge.js).
+let badge = null;
+function updateBadge(opts) {
+  badge ??= makeBadge(isLockedNow, chrome.action);
+  badge(opts);
 }
 
 // ─── Blocking Rules ───────────────────────────────────────────────────────────
@@ -478,21 +490,19 @@ async function reconcileRules() {
   // Each blocked site with its mirrors (mirrors.json): youtube-nocookie.com
   // and Invidious for YouTube, any site through translate.goog, and its pages
   // inside web.archive.org.
-  // updateDynamicRules rejects the whole call on one bad rule, so an archive
-  // pattern Chrome won't take (a very long list) is left out, never sent.
-  const usable = async (pattern) => {
-    if (!pattern) return null;
-    const ok = await chrome.declarativeNetRequest.isRegexSupported({ regex: pattern, isCaseSensitive: false })
+  // updateDynamicRules rejects the whole call on one bad rule, so the archive
+  // is split into patterns Chrome says it takes (mirrors.js archiveRules); a
+  // site too long for any pattern is covered by urlFilter rules instead.
+  const fits = (pattern) =>
+    chrome.declarativeNetRequest.isRegexSupported({ regex: pattern, isCaseSensitive: false })
       .then((r) => r?.isSupported === true, () => false);
-    if (!ok) console.warn("[Lock-In] archive pattern too large; archive pages not covered this time");
-    return ok ? pattern : null;
-  };
+  const locked = isLockedNow();
   const wanted = buildRules({
-    locked: isLockedNow(),
+    locked,
     sessionSites: withMirrors(lists.sites, MIRRORS),
     permanentSites: withMirrors(lists.permanent, MIRRORS),
-    sessionArchive: await usable(archivePattern(lists.sites, MIRRORS)),
-    permanentArchive: await usable(archivePattern(lists.permanent, MIRRORS)),
+    sessionArchive: locked ? await archiveRules(lists.sites, MIRRORS, fits) : null,
+    permanentArchive: await archiveRules(lists.permanent, MIRRORS, fits),
   });
   const existing = await chrome.declarativeNetRequest.getDynamicRules();
   if (!sameRules(existing, wanted)) {
@@ -520,15 +530,15 @@ chrome.runtime.onStartup.addListener(() => {
   applyRules();
   beatToDesktop();
   // Chrome resets the action icon to the manifest's idle set here; put the
-  // real state back once the stored state is read.
-  hydrating.then(updateBadge);
+  // real state back once the stored state is read, even if it was set before.
+  hydrating.then(() => updateBadge({ force: true }));
 });
 chrome.runtime.onInstalled.addListener(() => {
   applyRules();
   beatToDesktop();
   // Chrome resets the action icon to the manifest's idle set here; put the
-  // real state back once the stored state is read.
-  hydrating.then(updateBadge);
+  // real state back once the stored state is read, even if it was set before.
+  hydrating.then(() => updateBadge({ force: true }));
 });
 
 /** The same decision as the rules: a site, one of its mirrors, or its archived pages. */
@@ -631,7 +641,8 @@ chrome.alarms.onAlarm.addListener((alarm) => {
       const heartbeatRef = ref(db, `users/${activeUid}/extension_state/last_seen`);
       set(heartbeatRef, Date.now()).catch(() => {});
     }
-    console.log("[Lock-In] Keep-alive ping for:", activeUid);
+    // Never the uid: the console is readable by anyone with DevTools open.
+    console.log("[Lock-In] Keep-alive ping");
   }
 });
 

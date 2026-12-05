@@ -528,6 +528,7 @@ function AppInner() {
     wrongAccount: string[];
     canLockDown: boolean;
     incognitoGaps: string[];
+    reasons: { browser: string; text: string }[];
   } | null>(null);
   const gatedStartSession = useCallback(
     async (minutes: number, label: string) => {
@@ -539,6 +540,7 @@ function AppInner() {
           installable?: { id: string; name: string }[];
           wrong_account?: string[];
           incognito_gaps: string[];
+          reasons?: { browser: string; text: string }[];
         }>(
           "lockdown_status",
           { uid: user?.uid ?? null }
@@ -559,6 +561,7 @@ function AppInner() {
             wrongAccount: canLockDown ? status.wrong_account ?? [] : [],
             canLockDown,
             incognitoGaps: status?.incognito_gaps ?? [],
+            reasons: canLockDown ? status.reasons ?? [] : [],
           });
           return;
         }
@@ -919,6 +922,7 @@ function AppInner() {
           wrongAccount={pendingStart.wrongAccount}
           canLockDown={pendingStart.canLockDown}
           incognitoGaps={pendingStart.incognitoGaps}
+          reasons={pendingStart.reasons}
           onStartLockdown={() => {
             startSession(pendingStart.minutes, pendingStart.label, { lockdown: true, blocksSites: true });
             setPendingStart(null);

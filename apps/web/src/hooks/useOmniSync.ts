@@ -4,6 +4,7 @@ import { ref, onValue, get, increment, update, set } from "firebase/database";
 import { invoke } from "@tauri-apps/api/core";
 import { getDeviceId } from "../deviceId";
 import { onEngineFailure } from "../engineHealth";
+import { balanceToWrite, storedMinutes, UNREAD, type BalanceSync } from "../balanceSync";
 
 interface DeviceStats {
   id: string;
@@ -154,21 +155,34 @@ export function useOmniSync(
     return () => unsubs.forEach(unsub => unsub());
   }, [userId, deviceId, deviceName]);
 
-  // 5. Sync Minutes only
+  // 5. Sync Minutes only: read once per account, then write only a local change
+  //    (balanceSync.ts). Reading and writing in one effect keyed on the value
+  //    wrote two values in turn for ever (1.3.2 T9).
+  const balanceSync = useRef<BalanceSync>(UNREAD);
   useEffect(() => {
+    balanceSync.current = UNREAD;
     if (!userId) return;
-    const balanceRef = ref(db, `users/${userId}/balance`);
-    get(balanceRef).then((snapshot) => {
-      const data = snapshot.val();
-      if (data) {
-        if (data.minutes !== undefined) setLocalMinutes(data.minutes);
-      }
-    });
+    let cancelled = false;
+    get(ref(db, `users/${userId}/balance/minutes`))
+      .then((snapshot) => {
+        if (cancelled) return;
+        const minutes = storedMinutes(snapshot.val());
+        balanceSync.current = { uid: userId, known: minutes };
+        setLocalMinutes(minutes);
+      })
+      .catch((err) => console.warn("[OmniSync] balance not read; not written this run:", err));
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
 
-    const balanceSyncRef = ref(db, `users/${userId}/balance`);
-    update(balanceSyncRef, {
-      minutes: localMinutes,
-    });
+  useEffect(() => {
+    const minutes = balanceToWrite(balanceSync.current, userId, localMinutes);
+    if (minutes === null || !userId) return;
+    balanceSync.current = { uid: userId, known: minutes };
+    update(ref(db, `users/${userId}/balance`), { minutes }).catch((err) =>
+      console.warn("[OmniSync] balance write failed:", err)
+    );
   }, [localMinutes, userId]);
 
   const syncWithRustEngine = async (blockList: string[]) => {

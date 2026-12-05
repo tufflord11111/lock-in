@@ -1,0 +1,16 @@
+{
+  "measured": "2026-12-04, Chrome on Windows 11, window_counts_on_this_pc (attest.rs). lock_in_counts is what Lock-In must do: count every window Web Guard counts, plus Guest and the profile picker (Web Guard can't see them, so the browser closes; the picker isn't left out because windows a page is open in can carry its AppUserModelID, the three after it). Titles not recorded; every window below was titled, visible, unowned and not cloaked.",
+  "windows": [
+    { "kind": "normal (tabbed), maximized", "class": "Chrome_WidgetWin_1", "style": "0x17CF0000", "ex_style": "0x00200100", "aumid": "Chrome", "web_guard_counts": true, "lock_in_counts": true },
+    { "kind": "normal (tabbed), minimized", "class": "Chrome_WidgetWin_1", "style": "0x36CF0000", "ex_style": "0x00200100", "aumid": "Chrome", "web_guard_counts": true, "lock_in_counts": true },
+    { "kind": "app (--app=https://example.com)", "class": "Chrome_WidgetWin_1", "style": "0x16CF0000", "ex_style": "0x00200100", "aumid": "Chrome.example.com_/", "web_guard_counts": true, "lock_in_counts": true },
+    { "kind": "app, minimized", "class": "Chrome_WidgetWin_1", "style": "0x36CF0000", "ex_style": "0x00200100", "aumid": "Chrome.example.com_/", "web_guard_counts": true, "lock_in_counts": true },
+    { "kind": "devtools (undocked)", "class": "Chrome_WidgetWin_1", "style": "0x17CF0000", "ex_style": "0x00200100", "aumid": "Chrome.DevToolsApp", "web_guard_counts": true, "lock_in_counts": true },
+    { "kind": "Task Manager (Shift+Esc)", "class": "Chrome_WidgetWin_1", "style": "0x16CF0080", "ex_style": "0x00200101", "aumid": "Chrome", "web_guard_counts": false, "lock_in_counts": false },
+    { "kind": "Guest", "class": "Chrome_WidgetWin_1", "style": "0x17CF0000", "ex_style": "0x00200100", "aumid": "Chrome.UserData.GuestProfile", "web_guard_counts": false, "lock_in_counts": true },
+    { "kind": "profile picker (from the profile menu)", "class": "Chrome_WidgetWin_1", "style": "0x16CF0000", "ex_style": "0x00200100", "aumid": "Chrome.UserData.SystemProfile", "web_guard_counts": false, "lock_in_counts": true },
+    { "kind": "normal window of a profile folder named SystemProfile (--profile-directory=\"SystemProfile\" https://example.com), page open", "class": "Chrome_WidgetWin_1", "style": "0x36CF0000", "ex_style": "0x00200100", "aumid": "Chrome.UserData.SystemProfile", "extra_folders": ["SystemProfile"], "web_guard_counts": false, "lock_in_counts": true },
+    { "kind": "app window whose URL ends in .SystemProfile (--app=https://example.com/x.UserData.SystemProfile), page open", "class": "Chrome_WidgetWin_1", "style": "0x16CF0000", "ex_style": "0x00200100", "aumid": "Chrome.example.com_/x.ta.SystemProfile", "web_guard_counts": true, "lock_in_counts": true },
+    { "kind": "profile picker of a second copy (--user-data-dir=<temp> --profile-directory=\"System Profile\"); counts, so that copy closes", "class": "Chrome_WidgetWin_1", "style": "0x16CF0000", "ex_style": "0x00200100", "aumid": "Chrome.lisptest.SystemProfile", "cmd_args": ["--user-data-dir=C:\\Users\\x\\AppData\\Local\\Temp\\li-sp-test", "--profile-directory=System Profile"], "web_guard_counts": false, "lock_in_counts": true }
+  ]
+}

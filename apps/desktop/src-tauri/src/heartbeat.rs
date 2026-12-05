@@ -20,8 +20,12 @@ pub const PORT: u16 = 47823;
 /// Web Guard's id on the Chrome Web Store. Edge and Brave install from there, so
 /// they send the same one.
 pub const WEB_GUARD_EXTENSION_ID: &str = "pcmcaccnegefcjhdabjjfhaakjfeocea";
-/// Web Guard beats every 15 s while awake and its alarm wakes it about every 30 s,
-/// so a beat older than this means it is gone: disabled, removed or blocked.
+/// Web Guard beats every 15 s while awake and its alarm wakes it about every 30 s
+/// (Chrome stretches the 0.4-minute keepAlive to its 30 s minimum), so a beat
+/// older than this means it is gone: disabled, removed or blocked. Kept at 35 s
+/// (as in 1.3.1), not raised, so a Web Guard that stops checking in is noticed
+/// quickly. The start grace covers the case a longer window was for: a
+/// check-in that went stale just before a session.
 pub const FRESH_MS: u64 = 35_000;
 
 const MAX_REQUEST_BYTES: usize = 8 * 1024;
@@ -236,10 +240,13 @@ pub fn accept_beat(request: &str, port: u16, allowed_ids: &[String]) -> Result<B
 
 /// The ids accepted, for this run. Only a DEV_MODE install can add one: an
 /// unpacked test copy of the extension gets a different id from the store's.
+/// Windows PowerShell 5.1's `Set-Content -Encoding utf8` starts the file with a
+/// byte-order mark, which trim() keeps (U+FEFF isn't whitespace), so it is
+/// stripped first: with it the id was silently refused (1.3.2 testing).
 pub fn allowed_extension_ids(dev_extension_id: Option<String>) -> Vec<String> {
     let mut ids = vec![WEB_GUARD_EXTENSION_ID.to_string()];
     if let Some(id) = dev_extension_id {
-        let id = id.trim().to_string();
+        let id = id.strip_prefix('\u{feff}').unwrap_or(&id).trim().to_string();
         if id.len() == 32 && id.chars().all(|c| ('a'..='p').contains(&c)) {
             ids.push(id);
         }
@@ -443,6 +450,22 @@ mod tests {
         assert_eq!(allowed_extension_ids(Some(format!("{}\n", "a".repeat(32)))).len(), 2);
     }
 
+    #[test]
+    fn a_dev_extension_id_file_with_a_bom_and_crlf_is_read() {
+        // What PowerShell 5.1's Set-Content -Encoding utf8 writes: BOM, id, CRLF.
+        let dir = std::env::temp_dir().join(format!("lockin-devid-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("DEV_EXTENSION_ID");
+        let id = "cnfjklljlcihjgemdcemdohebfmmoljb";
+        std::fs::write(&path, [&b"\xEF\xBB\xBF"[..], id.as_bytes(), b"\r\n"].concat()).unwrap();
+        let read = std::fs::read_to_string(&path).unwrap();
+        std::fs::remove_dir_all(&dir).ok();
+        assert!(read.starts_with('\u{feff}'));
+        assert_eq!(allowed_extension_ids(Some(read)), vec![WEB_GUARD_EXTENSION_ID.to_string(), id.to_string()]);
+        // Only a leading mark: one inside the id still makes it invalid.
+        assert_eq!(allowed_extension_ids(Some(format!("{}\u{feff}{}", &id[..16], &id[16..]))).len(), 1);
+    }
+
     fn body(browser: &str, uid: Option<&str>) -> BeatBody {
         BeatBody {
             browser: browser.into(),
@@ -610,6 +633,41 @@ mod tests {
         assert_eq!(retry_delay(0), Duration::from_secs(1));
         assert_eq!(retry_delay(1), Duration::from_secs(2));
         assert_eq!(retry_delay(10), Duration::from_secs(60));
+    }
+
+    /// Web Guard 1.3.1 (the Store copy when 1.3.2 shipped) and 1.3.2 send the
+    /// same body; the desktop must take both and count them the same way.
+    #[test]
+    fn check_ins_from_web_guard_1_3_1_and_1_3_2_are_accepted_and_cover_the_browser() {
+        // 1.3.2's file is checked against beatBody's output by the extension's
+        // own tests (beat.test.mjs); 1.3.1's is frozen, as that version shipped.
+        for (version, json) in [
+            ("1.3.1", include_str!("../../../extension/fixtures/beat-1.3.1.json")),
+            ("1.3.2", include_str!("../../../extension/fixtures/beat-1.3.2.json")),
+        ] {
+            let json = json.trim();
+            let body = accept_beat(&request("127.0.0.1:47823", Some(ORIGIN), json), PORT, &ids()).unwrap();
+            assert_eq!(body.version, version);
+            let store = BeatStore::default();
+            store.record(body, 10, 1_000, true);
+            let beats = store.all("chrome");
+            assert_eq!(beats[0].windows, Some(2));
+            assert_eq!(beats[0].locked, Some(true));
+            let instances = HashMap::from([("chrome", vec![10u32])]);
+            let windows = HashMap::from([(10u32, 2u32)]);
+            let a = crate::coverage::assess("chrome", &instances, &windows, &std::collections::HashSet::new(), &beats, Some("u1"), 2_000);
+            assert_eq!(a.verdict.gap, None, "{version}");
+            assert!(store.protects("chrome", Some("u1"), 2_000), "{version}");
+        }
+        // 1.3.1 could send "not blocking" right after being told; it's graced now.
+        let json = r#"{"locked":false,"hostAccess":true,"browser":"chrome","version":"1.3.1","incognitoAllowed":true,"uid":"u1","profileId":"p","windows":1}"#;
+        let store = BeatStore::default();
+        store.record(accept_beat(&request("127.0.0.1:47823", Some(ORIGIN), r#"{"browser":"chrome","version":"1.3.1","uid":"u1","profileId":"p","windows":1,"locked":false,"hostAccess":true,"incognitoAllowed":true}"#), PORT, &ids()).unwrap(), 10, 1_000, true);
+        store.record(accept_beat(&request("127.0.0.1:47823", Some(ORIGIN), json), PORT, &ids()).unwrap(), 10, 1_500, true);
+        let v = crate::coverage::brand(&[crate::coverage::Instance::new(10, 1)], &store.all("chrome"), Some("u1"), 2_000, FRESH_MS);
+        assert_eq!(v.gap, Some(crate::coverage::Gap::NotLocked));
+        let mut g = crate::coverage::Grace::default();
+        assert_eq!(g.last_beat("chrome", v, 2_000), Some(1_500), "held for the grace, not warned at once");
     }
 
     #[test]

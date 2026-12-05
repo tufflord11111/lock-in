@@ -41,40 +41,61 @@ function redirectRule(id, sites) {
   };
 }
 
+// Archive rules take ids from these up: 2-999 for the session, 1001-1999 for
+// permanent blocks (mirrors.js archiveRules may need several).
 export const SESSION_ARCHIVE_RULE_ID = 2;
 export const PERMANENT_ARCHIVE_RULE_ID = 1001;
+export const ARCHIVE_RULES_MAX = 998;
 
-/** A blocked site's pages inside an archive, by URL pattern (mirrors.js archivePattern). */
-function archiveRule(id, pattern) {
-  if (typeof pattern !== "string" || !pattern) return null;
+/** A blocked site's pages inside an archive, by regexFilter or urlFilter. */
+function archiveRule(id, filter) {
   return {
     id,
     priority: 1,
     action: { type: "redirect", redirect: { extensionPath: "/block.html" } },
-    condition: { regexFilter: pattern, isUrlFilterCaseSensitive: false, resourceTypes: ["main_frame", "sub_frame"] },
+    condition: { ...filter, isUrlFilterCaseSensitive: false, resourceTypes: ["main_frame", "sub_frame"] },
   };
+}
+
+/**
+ * The archive rules from firstId: `archive` is mirrors.js archiveRules'
+ * { patterns, filters }, or one pattern string (as before 1.3.2), or null.
+ */
+function archiveRuleSet(firstId, archive) {
+  if (!archive) return [];
+  const { patterns = [], filters = [] } = typeof archive === "string" ? { patterns: [archive] } : archive;
+  const conditions = [
+    ...patterns.filter((p) => typeof p === "string" && p).map((p) => ({ regexFilter: p })),
+    ...filters.filter((f) => typeof f === "string" && f).map((f) => ({ urlFilter: f })),
+  ].slice(0, ARCHIVE_RULES_MAX);
+  return conditions.map((c, i) => archiveRule(firstId + i, c));
 }
 
 /**
  * Permanent blocks always apply; session blocks only while locked. The site
  * lists already include their mirrors (mirrors.js withMirrors); the archive
- * patterns are optional.
+ * rules are optional.
  */
 export function buildRules({ locked, sessionSites, permanentSites, sessionArchive = null, permanentArchive = null }) {
   return [
     locked ? redirectRule(SESSION_RULE_ID, sessionSites) : null,
-    locked ? archiveRule(SESSION_ARCHIVE_RULE_ID, sessionArchive) : null,
+    ...(locked ? archiveRuleSet(SESSION_ARCHIVE_RULE_ID, sessionArchive) : []),
     redirectRule(PERMANENT_RULE_ID, permanentSites),
-    archiveRule(PERMANENT_ARCHIVE_RULE_ID, permanentArchive),
+    ...archiveRuleSet(PERMANENT_ARCHIVE_RULE_ID, permanentArchive),
   ].filter(Boolean);
 }
 
-/** Same ids blocking the same domains and patterns. The action never varies. */
+/** Same ids blocking the same domains, patterns and filters. The action never varies. */
 export function sameRules(existing, wanted) {
   const shape = (rules) =>
     JSON.stringify(
       rules
-        .map((r) => [r.id, [...(r.condition?.requestDomains ?? [])].sort(), r.condition?.regexFilter ?? null])
+        .map((r) => [
+          r.id,
+          [...(r.condition?.requestDomains ?? [])].sort(),
+          r.condition?.regexFilter ?? null,
+          r.condition?.urlFilter ?? null,
+        ])
         .sort((a, b) => a[0] - b[0])
     );
   return shape(existing) === shape(wanted);

@@ -1,4 +1,4 @@
-# Chrome Web Store submission — Lock-In Web Guard 1.3.1
+# Chrome Web Store submission — Lock-In Web Guard 1.3.2
 
 Everything the developer dashboard asks for on this update, in one place.
 Paste each block into the matching field.
@@ -8,9 +8,9 @@ Paste each block into the matching field.
 | | |
 |---|---|
 | Item | Lock-In Web Guard (`pcmcaccnegefcjhdabjjfhaakjfeocea`) |
-| Version | 1.3.1 |
-| Zip | `apps/extension/lock-in-extension-v1.3.1.zip` (built from `dist/`, not committed — `*.zip` is git-ignored) |
-| SHA256 | `160b788293ae1287f0ad24c269b762167a2f7f3a4937dd58e27b11a9365becba` (85,363 bytes; built 2026-11-20 after the rebrand; copy in `C:\dev\parrot-builds\1.3.1\`. The 1.2.6 zip of 2026-11-19 was never uploaded and is superseded) |
+| Version | 1.3.2 |
+| Zip | `apps/extension/lock-in-extension-v1.3.2.zip` (built from `dist/`, not committed — `*.zip` is git-ignored) |
+| SHA256 | `4bdff1abd157843b3bea250cfc85750d9e41b05e275ac12095cacbb2ca77198b`, 85,278 bytes, 16 entries (built 2026-12-05 from aa4cc27; 1.3.1's was `160b7882…becba`, 85,363 bytes) |
 | Permissions | `storage`, `webNavigation`, `alarms`, `declarativeNetRequestWithHostAccess` |
 | Host permissions | `<all_urls>` |
 
@@ -75,6 +75,20 @@ For the reviewer's "what's new", and for your own record:
   blocks for a session that the Lock-In desktop app on the same PC reports in its reply
   to the 127.0.0.1 check-in, even if Firebase can't be reached. No new permission.
   (1.2.6 was built but never uploaded; its changes ship in 1.3.1.)
+
+- **1.3.2** — check-ins to the Lock-In desktop app on the same PC go one at a time,
+  so each one reports whether blocking is on after the app's reply to the one before
+  it has been acted on. A change in the account's session state sends a check-in at
+  once. No new permission, nothing new sent.
+
+- **1.3.2** also:
+  - **Wayback Machine:** archived pages of a blocked site (web.archive.org) are blocked before they load, however many sites are blocked. 1.3.1's single archive rule was too large for Chrome once four or more sites were blocked, so it is split into as many rules as Chrome accepts.
+  - **Check-ins:** a check-in goes out at most 300 ms after a change, and the 15-second check-in always goes out, so a stream of account changes can't hold check-ins back.
+  - **Account changes:** an account change that doesn't affect blocking no longer redoes the blocking rules.
+  - **Toolbar icon:** set only when it changes between locked and idle.
+  - **Console:** the background console no longer prints the account id.
+
+  No new permission, nothing new sent.
 
 **Review:** a new permission plus `web_accessible_resources` means a full review.
 Plan on days. `declarativeNetRequestWithHostAccess` adds no install warning of

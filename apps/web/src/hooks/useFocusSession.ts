@@ -3,7 +3,7 @@ import { markProDue } from "../proWaitlist";
 import { ref, update, increment, onValue, get } from "firebase/database";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { getDeviceId } from "../deviceId";
+import { deviceKind, getDeviceId } from "../deviceId";
 import { dismissWriteFailure, guardWrite, reportWriteFailure } from "../writeFailures";
 import { logUiEvent } from "../uiEventLog";
 import { reportEngineFailure } from "../engineHealth";
@@ -305,6 +305,8 @@ export function useFocusSession(
           blockedList: remoteActive ? exeList : [],
           endTime: remoteActive ? (data.endTime ?? null) : null,
           fromRemote: true,
+          // For the desktop's log line: the kind of device, never its id.
+          remoteDevice: deviceKind(data.originDeviceId),
         }).catch((err) =>
           console.warn("[Enforcer] remote session mirror failed:", err)
         );

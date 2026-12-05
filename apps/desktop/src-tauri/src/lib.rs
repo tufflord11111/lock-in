@@ -1,12 +1,15 @@
 mod companion;
 mod attest;
 mod browsers;
+mod chrome_profiles;
 mod clock;
 mod coverage;
 mod heartbeat;
 mod integrity;
 pub use integrity::scrub_webview2_env;
 mod lockdown;
+mod lockdown_log;
+mod lockdown_reason;
 mod notify;
 mod tray_state;
 
@@ -168,6 +171,11 @@ struct LockProfile {
     /// app closed must not count as enforced.
     #[serde(skip)]
     last_clock_check: Option<u64>,
+    /// Which session this is, counted up by start_session. The lockdown runner
+    /// starts over only when this changes (lockdown_session_changed), never
+    /// when the end time moves. Not persisted: a restart starts the runner over anyway.
+    #[serde(skip)]
+    session_seq: u64,
 }
 
 /// The history entry for a finished session, decided here when it ends.
@@ -237,6 +245,7 @@ impl LockProfile {
         self.session_uid = uid;
         self.last_clock_check = Some(now);
         self.session_started_at = Some(now);
+        self.session_seq = self.session_seq.wrapping_add(1);
         self.session_held_permanent.clear();
         // Any fuse still set here belongs to a session that is over.
         self.bailout_deadline = None;
@@ -717,7 +726,8 @@ fn build_label() -> String {
 
 /// Every running process that is a known browser, by browser id.
 fn running_browsers(sys: &mut System) -> std::collections::HashMap<&'static str, Vec<u32>> {
-    sys.refresh_processes_specifics(ProcessRefreshKind::new().with_exe(UpdateKind::OnlyIfNotSet));
+    // Command lines too: attest::instances leaves out helper (--type=) processes.
+    sys.refresh_processes_specifics(ProcessRefreshKind::new().with_exe(UpdateKind::OnlyIfNotSet).with_cmd(UpdateKind::OnlyIfNotSet));
     let mut found: std::collections::HashMap<&'static str, Vec<u32>> = std::collections::HashMap::new();
     for (pid, process) in sys.processes() {
         let name = process.name().to_lowercase();
@@ -788,13 +798,24 @@ const WRONG_ACCOUNT: &str = "Web Guard is installed but signed in to a different
 /// What the 10-second warning says. A browser that can run Web Guard is told how
 /// to stay open next time, with the Store link (the toast can't hold a button).
 /// `wrong_account`: Web Guard beats from it, signed out or on another account.
-fn lockdown_warning(browser: &str, lost_web_guard: bool, wrong_account: bool, gap: Option<coverage::Gap>) -> String {
+fn lockdown_warning(
+    browser: &str,
+    lost_web_guard: bool,
+    wrong_account: bool,
+    gap: Option<coverage::Gap>,
+    reason: Option<&lockdown_reason::Reason>,
+) -> String {
     let name = browsers::name_of(browser);
     let after = if lost_web_guard { " Once closed, it stays closed until the session ends." } else { "" };
+    // A profile, account, Incognito window or second copy named from what
+    // Lock-In could tell (lockdown_reason.rs): the plainest thing to fix.
+    if let Some(r) = reason {
+        return format!("{}{after}", lockdown_reason::warning_text(name, r));
+    }
     if !wrong_account {
         match gap {
             Some(coverage::Gap::UnseenWindows) => {
-                return format!("{name} has a window Web Guard can't see: a Guest window, another profile, or an Incognito window. Closing {name} in 10 seconds. Save anything you've typed.{after}");
+                return format!("{name} has a window Web Guard can't see: a Guest window, {name}'s profile picker, another profile, or an Incognito window. Closing {name} in 10 seconds. Save anything you've typed.{after}");
             }
             Some(coverage::Gap::UnseenIncognito) => {
                 return format!("{name} has a window Web Guard can't see, most likely an Incognito window: Web Guard isn't allowed in Incognito. Closing {name} in 10 seconds. Save anything you've typed. To keep Incognito windows open during sessions, turn on \"Allow in Incognito\" for Lock-In Web Guard in {name}'s extension settings.{after}");
@@ -828,40 +849,46 @@ fn lockdown_runner(
     beats: Arc<heartbeat::BeatStore>,
     online: Arc<AtomicBool>,
     listening: Arc<AtomicBool>,
+    web_guard_ids: Vec<String>,
 ) {
     let mut sys = System::new();
     let mut tracker = lockdown::Tracker::default();
     let mut grace = coverage::Grace::default();
     let mut session_key = None;
+    let mut session_started: Option<u64> = None;
     let mut told_apps_only = None;
+    // What each browser was last warned about, for its lockdown-cleared line.
+    let mut warned_for: std::collections::HashMap<&'static str, (Option<coverage::Gap>, Option<lockdown_reason::Reason>)> =
+        std::collections::HashMap::new();
     let started = std::time::Instant::now();
     loop {
         thread::sleep(std::time::Duration::from_secs(1));
         let listening = listening.load(Ordering::SeqCst);
-        let (active, in_lockdown, apps_only, blocks_sites, end, uid) = match profile.lock() {
+        let (session, in_lockdown, apps_only, blocks_sites, uid) = match profile.lock() {
             Ok(p) => (
-                p.focus_active && (p.browser_lockdown || p.session_blocks_sites),
+                lockdown_session(&p),
                 // A session that blocks sites closes browsers without Web Guard, however it started.
                 lockdown::lockdown_applies(p.browser_lockdown, p.session_blocks_sites, listening),
                 lockdown::falls_back_to_apps_only(p.browser_lockdown, p.session_blocks_sites, listening),
                 p.session_blocks_sites,
-                p.session_end_time,
                 p.session_uid.clone(),
             ),
             Err(_) => continue,
         };
-        if session_key != end || !active {
+        let active = session.is_some();
+        if lockdown_session_changed(&mut session_key, session) {
             tracker.reset();
             grace.reset();
-            session_key = end;
+            session_started = None;
+            warned_for.clear();
         }
         if !active {
             continue;
         }
         // Once per session, and not before the window has had a moment to load
         // (a session restored at launch would otherwise emit to no one).
-        if apps_only && told_apps_only != end && started.elapsed() >= std::time::Duration::from_secs(5) {
-            told_apps_only = end;
+        if apps_only && told_apps_only != session && started.elapsed() >= std::time::Duration::from_secs(5) {
+            told_apps_only = session;
             log_ui_event(&app, "lockdown-apps-only");
             deliver_warning(&app, "Lock-In isn't closing browsers", APPS_ONLY_NOTICE.to_string());
         }
@@ -869,19 +896,41 @@ fn lockdown_runner(
         let ids: Vec<&'static str> = running.keys().copied().collect();
         // Every instance of a browser (one per user-data-dir) needs its own beat,
         // and its beats must see every window it has (coverage.rs).
-        let instances = attest::instances(&sys);
+        // Any visible top-level window, any class: what "has something on screen" means.
+        let visible = pids_with_windows();
+        let instances = attest::instances(&sys, &visible);
         let windows = attest::chromium_windows_by_pid();
-        let now = now_millis();
+        // Lockdown's clock: changing the Windows time can't move it (mono_millis).
+        let now = mono_millis();
+        let first_tick = session_started.is_none();
+        let session_start = *session_started.get_or_insert(now);
         let mut verdicts: std::collections::HashMap<&'static str, coverage::Verdict> = std::collections::HashMap::new();
+        let mut details: std::collections::HashMap<&'static str, coverage::Detail> = std::collections::HashMap::new();
         let mut covered: std::collections::HashMap<&'static str, Option<u64>> = std::collections::HashMap::new();
+        let mut held: std::collections::HashMap<&'static str, bool> = std::collections::HashMap::new();
         for id in &ids {
-            let inst: Vec<coverage::Instance> = instances
-                .get(id)
-                .map(|roots| roots.iter().map(|r| coverage::Instance { root: *r, windows: windows.get(r).copied().unwrap_or(0) }).collect())
-                .unwrap_or_default();
-            let v = coverage::brand(&inst, &beats.all(id), uid.as_deref(), now, heartbeat::FRESH_MS);
-            verdicts.insert(id, v);
-            covered.insert(id, grace.last_beat(id, v, now));
+            let all = beats.all(id);
+            let a = coverage::assess(id, &instances, &windows, &visible, &all, uid.as_deref(), now);
+            held.insert(id, coverage::runner_holds(&mut grace, id, &a, &all, uid.as_deref(), now, now.saturating_sub(session_start)));
+            details.insert(id, a.detail);
+            verdicts.insert(id, a.verdict);
+            covered.insert(id, grace.last_beat(id, a.verdict, now));
+        }
+        // Local State is read only when a line is written: it's for the log, never the decision.
+        let snapshot = |browser: Option<&'static str>, toast: Option<lockdown_log::Toast>, how: Option<lockdown_log::How>| {
+            let gap = browser.and_then(|b| verdicts.get(b)).and_then(|v| v.gap);
+            let detail = browser.and_then(|b| details.get(b)).copied().unwrap_or_default();
+            let profiles = browser.and_then(|b| chrome_profiles::read(b, &web_guard_ids));
+            let reason = lockdown_reason::classify(gap, &detail, profiles.as_ref());
+            lockdown_log::Snapshot { browser, gap, reason, detail, session_age_ms: now.saturating_sub(session_start), profiles, toast, how }
+        };
+        if first_tick && in_lockdown {
+            if ids.is_empty() {
+                log_lockdown(&app, lockdown_log::Kind::Start, &snapshot(None, None, None));
+            }
+            for id in &ids {
+                log_lockdown(&app, lockdown_log::Kind::Start, &snapshot(Some(id), None, None));
+            }
         }
         let last_beat = |b: &str| covered.get(b).copied().flatten();
         let tick = lockdown::Tick {
@@ -891,27 +940,36 @@ fn lockdown_runner(
             online: online.load(Ordering::Relaxed),
             running: &ids,
             last_beat: &last_beat,
+            held: &|b: &str| held.get(b).copied().unwrap_or(false),
             fresh_ms: heartbeat::FRESH_MS,
         };
         for action in tracker.tick(&tick) {
             match action {
-                // Nothing on screen to lose or to warn about, like Edge's startup
-                // boost in the background. It still closes on time.
-                lockdown::Action::Warn { browser, .. }
-                    if !running.get(browser).is_some_and(|pids| {
-                        let open = pids_with_windows();
-                        pids.iter().any(|p| open.contains(p))
-                    }) => {}
                 lockdown::Action::Warn { browser, lost_web_guard } => {
-                    let wrong_account = beats.wrong_account(browser, uid.as_deref(), now_millis());
-                    let gap = verdicts.get(browser).and_then(|v| v.gap);
-                    log_ui_event(&app, "lockdown-warned");
-                    deliver_warning(&app, "Lock-In is closing a browser", lockdown_warning(browser, lost_web_guard, wrong_account, gap));
+                    // Nothing on screen to lose or to warn about, like Edge's startup
+                    // boost in the background. It still closes on time.
+                    let on_screen = running.get(browser).is_some_and(|pids| pids.iter().any(|p| visible.contains(p)));
+                    let toast = if on_screen { lockdown_log::Toast::Shown } else { lockdown_log::Toast::NoWindow };
+                    let snap = snapshot(Some(browser), Some(toast), None);
+                    log_lockdown(&app, lockdown_log::Kind::Warned, &snap);
+                    warned_for.insert(browser, (snap.gap, snap.reason.clone()));
+                    if on_screen {
+                        let wrong_account = beats.wrong_account(browser, uid.as_deref(), now);
+                        let text = lockdown_warning(browser, lost_web_guard, wrong_account, snap.gap, snap.reason.as_ref());
+                        deliver_warning(&app, "Lock-In is closing a browser", text);
+                    }
                 }
                 lockdown::Action::SoftClose { browser } => {
+                    log_lockdown(&app, lockdown_log::Kind::SoftClose, &snapshot(Some(browser), None, None));
                     if let Some(pids) = running.get(browser) {
                         post_close_to_windows(pids);
                     }
+                }
+                lockdown::Action::Cleared { browser } => {
+                    log_lockdown(&app, lockdown_log::Kind::Cleared, &lockdown_log::cleared(snapshot(Some(browser), None, None), warned_for.remove(browser)));
+                }
+                lockdown::Action::Exited { browser } => {
+                    log_lockdown(&app, lockdown_log::Kind::Closed, &snapshot(Some(browser), None, Some(lockdown_log::How::WmClose)));
                 }
                 lockdown::Action::ForceClose { browser } => {
                     if let Some(pids) = running.get(browser) {
@@ -920,7 +978,7 @@ fn lockdown_runner(
                         }
                     }
                     println!("[Lockdown] closed {}", browser);
-                    log_ui_event(&app, "lockdown-closed");
+                    log_lockdown(&app, lockdown_log::Kind::Closed, &snapshot(Some(browser), None, Some(lockdown_log::How::Terminated)));
                 }
             }
         }
@@ -943,6 +1001,32 @@ fn session_reply(p: &LockProfile, uid: Option<&str>, now: u64) -> heartbeat::Ses
 }
 
 /// Epoch milliseconds, monotonic enough for a wall-clock session deadline.
+/// Whether the lockdown runner starts over (warning countdown, graces, session
+/// age): when there's no session, or it's a different one than last tick.
+/// Never because the end time moved: a clock change shifts it, and starting
+/// over on that restarted the 10 s warning every time (review finding 5).
+fn lockdown_session_changed(key: &mut Option<u64>, current: Option<u64>) -> bool {
+    let changed = current.is_none() || *key != current;
+    *key = current;
+    changed
+}
+
+/// The session lockdown is watching, if any: its number (session_seq), which
+/// moving the end time or the clock leaves alone.
+fn lockdown_session(p: &LockProfile) -> Option<u64> {
+    (p.focus_active && (p.browser_lockdown || p.session_blocks_sites)).then_some(p.session_seq)
+}
+
+/// Milliseconds on a clock that changing the Windows time doesn't move: the
+/// wall clock when the app started, plus the time since on a monotonic clock.
+/// Check-ins are stamped with it and every lockdown timer runs on it, so moving
+/// the clock can neither make an old check-in look fresh nor stretch a countdown.
+fn mono_millis() -> u64 {
+    static START: std::sync::OnceLock<(u64, std::time::Instant)> = std::sync::OnceLock::new();
+    let (wall, at) = START.get_or_init(|| (now_millis(), std::time::Instant::now()));
+    wall + at.elapsed().as_millis() as u64
+}
+
 fn now_millis() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -1326,6 +1410,7 @@ fn update_enforcement(
     lockdown: Option<bool>,
     blocks_sites: Option<bool>,
     planned_minutes: Option<u64>,
+    remote_device: Option<String>,
     app: tauri::AppHandle,
     app_state: State<AppState>,
 ) -> Result<String, String> {
@@ -1352,7 +1437,9 @@ fn update_enforcement(
                         "[Enforcer] REFUSED remote arm — no desktop UI to show it (end_time={:?})",
                         end_time
                     );
-                    log_ui_event(&app, "remote-arm-refused");
+                    // Which kind of device, never its id (remote_device_kind).
+                    let device = format!("device={}", remote_device_kind(remote_device.as_deref()));
+                    log_ui_event_fields(&app, "remote-arm-refused", &device);
                     return Ok("Remote arm refused — not shown on this desktop".to_string());
                 }
                 EnforcementDecision::RefuseArmDuringFuse => {
@@ -1824,9 +1911,12 @@ const UI_EVENTS: &[&str] = &[
     "autostart-set",
     "autostart-error",
     "start-apps-only",
+    "lockdown-apps-only",
+    "lockdown-start",
     "lockdown-warned",
+    "lockdown-soft-close",
     "lockdown-closed",
-    "lockdown-incognito-gap",
+    "lockdown-cleared",
     "heartbeat-port-busy",
     "local-stop-refused",
     "session-rearmed",
@@ -1866,10 +1956,43 @@ fn log_ui_event(app: &tauri::AppHandle, event: &str) {
     }
 }
 
+/// What kind of device a mirrored session came from, as the webview classified
+/// it from the id's prefix (deviceId.ts deviceKind). Only these words are ever
+/// written; anything else, including an id sent by mistake, is "unknown".
+fn remote_device_kind(kind: Option<&str>) -> &'static str {
+    match kind {
+        Some("desktop") => "desktop",
+        Some("phone") => "phone",
+        Some("web") => "web",
+        _ => "unknown",
+    }
+}
+
+/// An allowlisted event with key=value fields the caller built from fixed words.
+fn log_ui_event_fields(app: &tauri::AppHandle, event: &str, fields: &str) {
+    if !UI_EVENTS.contains(&event) {
+        println!("[UiEvents] unknown ui event: {}", event);
+        return;
+    }
+    let line = format!("{} {} - {}
+", iso8601_utc(now_millis()), event, fields);
+    if let Err(e) = append_ui_line(app, line) {
+        println!("[UiEvents] could not log {}: {}", event, e);
+    }
+}
+
+/// A lockdown line: its event, then the snapshot's key=value fields
+/// (lockdown_log.rs: enums, counts and Chrome's own folder names only).
+fn log_lockdown(app: &tauri::AppHandle, kind: lockdown_log::Kind, snapshot: &lockdown_log::Snapshot) {
+    let line = format!("{} {} - {}
+", iso8601_utc(now_millis()), kind.event(), lockdown_log::render(snapshot));
+    if let Err(e) = append_ui_line(app, line) {
+        println!("[UiEvents] could not log {}: {}", kind.event(), e);
+    }
+}
+
 #[tauri::command]
 fn append_ui_event(event: String, uid_prefix: String, app: tauri::AppHandle) -> Result<(), String> {
-    use std::io::Write;
-
     if !UI_EVENTS.contains(&event.as_str()) {
         return Err(format!("unknown ui event: {}", event));
     }
@@ -1879,11 +2002,16 @@ fn append_ui_event(event: String, uid_prefix: String, app: tauri::AppHandle) -> 
         .take(6)
         .collect();
     let uid = if uid.is_empty() { "-".to_string() } else { uid };
+    append_ui_line(&app, format!("{} {} {}\n", iso8601_utc(now_millis()), event, uid))
+}
+
+/// Appends one finished line, rotating the file at UI_EVENT_LOG_CAP.
+fn append_ui_line(app: &tauri::AppHandle, line: String) -> Result<(), String> {
+    use std::io::Write;
 
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let path = dir.join("ui-events.log");
-    let line = format!("{} {} {}\n", iso8601_utc(now_millis()), event, uid);
 
     let current = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
     if current > 0 && current + line.len() as u64 > UI_EVENT_LOG_CAP {
@@ -1993,6 +2121,16 @@ struct LockdownStatus {
     /// Closable browsers where Web Guard runs but is signed out or on another account.
     wrong_account: Vec<String>,
     incognito_gaps: Vec<String>,
+    /// Closable browsers Lock-In can say more about: a profile without Web
+    /// Guard, Web Guard on another account in one profile, an Incognito or
+    /// other window it can't see, or a second copy (lockdown_reason.rs).
+    reasons: Vec<ReasonLine>,
+}
+
+#[derive(Serialize)]
+struct ReasonLine {
+    browser: String,
+    text: String,
 }
 
 #[derive(Serialize)]
@@ -2024,8 +2162,9 @@ fn pids_with_windows() -> HashSet<u32> {
 }
 
 #[tauri::command]
-async fn lockdown_status(uid: Option<String>, app_state: State<'_, AppState>) -> Result<LockdownStatus, String> {
+async fn lockdown_status(uid: Option<String>, app: tauri::AppHandle, app_state: State<'_, AppState>) -> Result<LockdownStatus, String> {
     let beats = Arc::clone(&app_state.beats);
+    let web_guard_ids = heartbeat::allowed_extension_ids(dev_extension_id(&app));
     let listening = app_state.heartbeat_listening.load(Ordering::SeqCst);
     // Reading every process takes a moment; not on the UI thread.
     tauri::async_runtime::spawn_blocking(move || {
@@ -2037,18 +2176,35 @@ async fn lockdown_status(uid: Option<String>, app_state: State<'_, AppState>) ->
             .filter(|(_, pids)| pids.iter().any(|p| windows.contains(p)))
             .map(|(id, _)| *id)
             .collect();
-        let now = now_millis();
+        // Check-ins are stamped on lockdown's clock.
+        let now = mono_millis();
         let uid = uid.as_deref();
-        // Web Guard not allowed in Incognito or with limited site access doesn't
-        // keep a browser open (1.3.1), so the dialog names those browsers too.
-        let is_fresh = |b: &str| beats.protects(b, uid, now);
-        let closable = lockdown::closable(&open, &is_fresh);
+        // The runner's own check (coverage::assess), without its grace: every
+        // instance needs a check-in that sees all its windows, with site access
+        // on every site. A second profile without Web Guard is named here too.
+        let instances = attest::instances(&sys, &windows);
+        let browser_windows = attest::chromium_windows_by_pid();
+        let covered = |b: &str| coverage::dialog_says_stays_open(&coverage::assess(b, &instances, &browser_windows, &windows, &beats.all(b), uid, now));
+        let closable = lockdown::closable(&open, &covered);
+        // Local State only picks the words here; `closable` above doesn't read it.
+        let reasons: Vec<ReasonLine> = closable
+            .iter()
+            .filter_map(|id| {
+                let a = coverage::assess(id, &instances, &browser_windows, &windows, &beats.all(id), uid, now);
+                let profiles = chrome_profiles::read(id, &web_guard_ids);
+                let r = lockdown_reason::classify(a.verdict.gap, &a.detail, profiles.as_ref())?;
+                let name = browsers::name_of(id);
+                Some(ReasonLine { browser: name.to_string(), text: lockdown_reason::dialog_text(name, &r) })
+            })
+            .collect();
         LockdownStatus {
             listening,
             closable: closable.iter().map(|id| browsers::name_of(id).to_string()).collect(),
+            // Only where Web Guard isn't checking in at all: one that is, with a
+            // gap, is fixed in its own settings or profile, not by installing.
             installable: closable
                 .iter()
-                .filter(|id| browsers::takes_web_guard(id) && !beats.wrong_account(id, uid, now))
+                .filter(|id| browsers::takes_web_guard(id) && !beats.wrong_account(id, uid, now) && !beats.protects(id, uid, now))
                 .map(|id| BrowserRef { id: id.to_string(), name: browsers::name_of(id).to_string() })
                 .collect(),
             wrong_account: closable
@@ -2061,6 +2217,7 @@ async fn lockdown_status(uid: Option<String>, app_state: State<'_, AppState>) ->
                 .filter(|id| beats.is_fresh(id, uid, now) && beats.latest(id, uid).is_some_and(|b| !b.incognito_allowed))
                 .map(|id| browsers::name_of(id).to_string())
                 .collect(),
+            reasons,
         }
     })
     .await
@@ -2513,6 +2670,7 @@ pub fn run() {
         session_held_permanent: HashSet::new(),
         last_session_ended_at: None,
         last_clock_check: None,
+        session_seq: 0,
     }));
 
     let profile_for_sniper = Arc::clone(&profile);
@@ -2629,7 +2787,8 @@ pub fn run() {
                         ),
                     };
                     println!("[Heartbeat] listening on 127.0.0.1:{}", heartbeat::PORT);
-                    heartbeat::serve(listener, allowed, served, now_millis, attest::who, session_for);
+                    // Check-ins on lockdown's clock (mono_millis), so their age is real time.
+                    heartbeat::serve(listener, allowed, served, mono_millis, attest::who, session_for);
                 });
             }
 
@@ -2648,7 +2807,8 @@ pub fn run() {
 
             let lockdown_app = handle.clone();
             let lockdown_profile = Arc::clone(&profile_for_setup);
-            thread::spawn(move || lockdown_runner(lockdown_app, lockdown_profile, beats, online, heartbeat_listening));
+            let web_guard_ids = heartbeat::allowed_extension_ids(dev_extension_id(&handle));
+            thread::spawn(move || lockdown_runner(lockdown_app, lockdown_profile, beats, online, heartbeat_listening, web_guard_ids));
 
             // ── Tray ───────────────────────────────────────────────────────
             // Driven from Rust only, so no capability is needed for it.
@@ -2884,7 +3044,98 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{boot_show, BootShow, quit_allowed, terminate_process, picker_names, pids_with_titled_main_window, TopWindow, resolve_shortcut, local_drive_path, NOT_LOCAL_SHORTCUT, process_table_readable, sniper_status, shell_execute_succeeded, arm_refusal, awake_in_gap, store_browser_candidates, lockdown_warning, WEB_GUARD_STORE_URL, WRONG_ACCOUNT, close_hides, may_kill, own_process_tree, is_webview2_image, ImagePaths, targets_only_webview, other_install_present, targets_own_process, targets_protected, PROTECTED_PROCESSES, enforcement_decision, is_silent_launch, iso8601_utc, wipe_all_blocks, EnforcementDecision, LockProfile};
+    use super::{boot_show, BootShow, quit_allowed, terminate_process, picker_names, pids_with_titled_main_window, TopWindow, resolve_shortcut, local_drive_path, NOT_LOCAL_SHORTCUT, process_table_readable, sniper_status, shell_execute_succeeded, arm_refusal, awake_in_gap, store_browser_candidates, lockdown_warning, WEB_GUARD_STORE_URL, WRONG_ACCOUNT, close_hides, may_kill, own_process_tree, is_webview2_image, ImagePaths, targets_only_webview, other_install_present, targets_own_process, targets_protected, PROTECTED_PROCESSES, enforcement_decision, is_silent_launch, iso8601_utc, wipe_all_blocks, EnforcementDecision, LockProfile, lockdown_session_changed, lockdown_session, mono_millis};
+
+    /// The lockdown runner over one session: each second, `change` may move the
+    /// end time or start a new session, then the runner's own reset rule and the
+    /// real Tracker run. Chrome never checks in, so it is warned on the first tick.
+    fn lockdown_seconds(change: &dyn Fn(u64, &mut LockProfile)) -> Vec<(u64, crate::lockdown::Action)> {
+        use crate::lockdown::{Tick, Tracker};
+        let mut p: LockProfile = serde_json::from_str("{}").unwrap();
+        p.focus_active = true;
+        p.start_session(0, Some(3_600_000), None, Some("u1".into()), true, true);
+        let (mut key, mut t, mut got) = (None, Tracker::default(), Vec::new());
+        for s in 1..=30u64 {
+            change(s, &mut p);
+            let p = &p;
+            if lockdown_session_changed(&mut key, lockdown_session(p)) {
+                t.reset();
+            }
+            // The runner's clock (mono_millis) runs on whatever the wall clock does.
+            let now = s * 1_000;
+            let tick = Tick {
+                now,
+                lockdown: true,
+                blocks_sites: true,
+                online: true,
+                running: &["chrome"],
+                last_beat: &|_| None,
+                held: &|_| false,
+                fresh_ms: crate::heartbeat::FRESH_MS,
+            };
+            got.extend(t.tick(&tick).into_iter().map(|a| (now, a)));
+        }
+        got
+    }
+
+    #[test]
+    fn moving_the_end_time_never_restarts_the_warning_countdown() {
+        use crate::lockdown::Action;
+        // Review finding 5: the runner started over whenever the end time
+        // changed, so moving the clock every few seconds kept restarting the
+        // 10 s warning. Now: an extension, the clock moved back an hour, then
+        // forward two, then the end time set outright; the close is on time.
+        let got = lockdown_seconds(&|s, p| match s {
+            3 => p.session_end_time = p.session_end_time.map(|e| e + 60_000),
+            5 => p.shift_clock(-3_600_000),
+            7 => {
+                p.watch_clock(10_000_000, 7_000);
+                p.shift_clock(7_200_000);
+            }
+            9 => p.session_end_time = Some(99_999_999),
+            10 => p.shift_clock(-1_000),
+            _ => {}
+        });
+        assert_eq!(got[..3].to_vec(), vec![
+            (1_000, Action::Warn { browser: "chrome", lost_web_guard: false }),
+            (11_000, Action::SoftClose { browser: "chrome" }),
+            (13_000, Action::ForceClose { browser: "chrome" }),
+        ]);
+        assert_eq!(got.iter().filter(|(_, a)| matches!(a, Action::Warn { .. })).count(), 1, "warned once: {got:?}");
+    }
+
+    #[test]
+    fn a_new_session_still_starts_lockdown_over() {
+        use crate::lockdown::Action;
+        // Session 1 ends at 5 s and session 2 starts before the next tick: the
+        // runner sees an active session throughout, but a different one.
+        let got = lockdown_seconds(&|s, p| {
+            if s == 5 {
+                p.end_session(5_000);
+                p.focus_active = true;
+                p.start_session(5_000, Some(3_600_000), None, Some("u1".into()), true, true);
+            }
+        });
+        let warns: Vec<u64> = got.iter().filter(|(_, a)| matches!(a, Action::Warn { .. })).map(|(t, _)| *t).collect();
+        assert_eq!(warns, vec![1_000, 5_000], "{got:?}");
+        assert!(!got.contains(&(11_000, Action::SoftClose { browser: "chrome" })), "the first session's countdown doesn't carry over");
+        assert!(got.contains(&(15_000, Action::SoftClose { browser: "chrome" })));
+        // And no session at all always starts over.
+        let mut key = Some(1);
+        assert!(lockdown_session_changed(&mut key, None));
+        assert_eq!(key, None);
+        assert!(lockdown_session_changed(&mut key, Some(1)));
+        assert!(!lockdown_session_changed(&mut key, Some(1)));
+    }
+
+    #[test]
+    fn lockdown_s_clock_only_goes_forward() {
+        let a = mono_millis();
+        let b = mono_millis();
+        assert!(b >= a);
+        // It starts at the wall clock, so it reads like one (log lines, ages).
+        assert!(a.abs_diff(super::now_millis()) < 60_000);
+    }
 
     fn profile_with_fuse() -> LockProfile {
         let mut p: LockProfile = serde_json::from_str("{}").unwrap();
@@ -3296,18 +3547,18 @@ mod tests {
     #[test]
     fn the_warning_says_how_to_keep_a_web_guard_browser_open() {
         for id in ["chrome", "edge", "brave"] {
-            let m = lockdown_warning(id, false, false, None);
+            let m = lockdown_warning(id, false, false, None, None);
             assert!(m.contains("Install Web Guard in this browser to keep using it during sessions"), "{m}");
             // It can't tell more, so one general line on the account.
             assert!(m.contains("signed in to this Lock-In account"), "{m}");
             assert!(m.contains(WEB_GUARD_STORE_URL), "{m}");
         }
         for id in ["opera_gx", "firefox", "vivaldi"] {
-            let m = lockdown_warning(id, false, false, None);
+            let m = lockdown_warning(id, false, false, None, None);
             assert!(!m.contains("Install Web Guard"), "{m}");
             assert!(m.contains("can't block sites in it"), "{m}");
         }
-        assert!(lockdown_warning("edge", true, false, None).starts_with("Web Guard stopped answering in Edge"));
+        assert!(lockdown_warning("edge", true, false, None, None).starts_with("Web Guard stopped answering in Edge"));
     }
 
     #[test]
@@ -3330,31 +3581,93 @@ mod tests {
     #[test]
     fn incognito_and_site_access_gaps_say_how_to_fix_them() {
         use crate::coverage::Gap;
-        let m = lockdown_warning("edge", false, false, Some(Gap::UnseenIncognito));
+        let m = lockdown_warning("edge", false, false, Some(Gap::UnseenIncognito), None);
         assert!(m.starts_with("Edge has a window Web Guard can't see, most likely an Incognito window") && m.contains("Allow in Incognito"), "{m}");
-        let m = lockdown_warning("chrome", false, false, Some(Gap::SiteAccess));
+        let m = lockdown_warning("chrome", false, false, Some(Gap::SiteAccess), None);
         assert!(m.contains("site access is limited") && m.contains("On all sites"), "{m}");
-        let m = lockdown_warning("brave", false, false, Some(Gap::NotLocked));
+        let m = lockdown_warning("brave", false, false, Some(Gap::NotLocked), None);
         assert!(m.starts_with("Web Guard in Brave isn't blocking this session."), "{m}");
     }
 
     #[test]
     fn a_window_web_guard_cant_see_is_named_as_such() {
-        let m = lockdown_warning("chrome", false, false, Some(crate::coverage::Gap::UnseenWindows));
-        assert!(m.starts_with("Chrome has a window Web Guard can't see: a Guest window, another profile, or an Incognito window."), "{m}");
+        let m = lockdown_warning("chrome", false, false, Some(crate::coverage::Gap::UnseenWindows), None);
+        assert!(m.starts_with("Chrome has a window Web Guard can't see: a Guest window, Chrome's profile picker, another profile, or an Incognito window."), "{m}");
         assert!(m.contains("Closing Chrome in 10 seconds"), "{m}");
-        let lost = lockdown_warning("chrome", true, false, Some(crate::coverage::Gap::UnseenWindows));
+        let lost = lockdown_warning("chrome", true, false, Some(crate::coverage::Gap::UnseenWindows), None);
         assert!(lost.ends_with("Once closed, it stays closed until the session ends."), "{lost}");
     }
 
     #[test]
+    fn a_reason_lock_in_could_tell_replaces_the_general_text() {
+        use crate::chrome_profiles::ProfileDir;
+        use crate::lockdown_reason::Reason;
+        let r = Reason::ProfileWithoutWebGuard(vec![ProfileDir::from_folder("Profile 13")]);
+        let m = lockdown_warning("chrome", false, false, Some(crate::coverage::Gap::UnseenIncognito), Some(&r));
+        assert!(m.starts_with("Chrome profile 'Profile 13' doesn't have Web Guard."), "{m}");
+        assert!(!m.contains("Incognito"), "{m}");
+        let lost = lockdown_warning("chrome", true, false, Some(crate::coverage::Gap::UnseenWindows), Some(&Reason::SecondCopy));
+        assert!(lost.contains("separate folder") && lost.ends_with("stays closed until the session ends."), "{lost}");
+    }
+
+    #[test]
     fn web_guard_on_the_wrong_account_is_told_to_sign_in_with_this_one() {
-        let m = lockdown_warning("edge", false, true, None);
+        let m = lockdown_warning("edge", false, true, None, None);
         assert!(m.contains("Web Guard is installed but signed in to a different account or signed out — sign in with this account to keep this browser open."), "{m}");
         assert!(!m.contains("Install Web Guard"), "{m}");
         // Signed out mid-session: the same line, and that a close then lasts the session.
-        let lost = lockdown_warning("chrome", true, true, None);
+        let lost = lockdown_warning("chrome", true, true, None, None);
         assert!(lost.contains(WRONG_ACCOUNT) && lost.contains("stays closed until the session ends"), "{lost}");
+    }
+
+    /// Every event Rust or the webview writes is on the allowlist, and every
+    /// allowlisted event is written by something.
+    #[test]
+    fn the_ui_event_allowlist_matches_what_is_logged() {
+        let lib = include_str!("lib.rs");
+        let log = include_str!("lockdown_log.rs");
+        let ts = include_str!("../../../web/src/uiEventLog.ts");
+        let quoted_after = |src: &str, marker: &str| -> Vec<String> {
+            src.match_indices(marker)
+                .filter_map(|(i, _)| {
+                    let rest = &src[i + marker.len()..];
+                    let start = rest.find('"')? + 1;
+                    let end = start + rest[start..].find('"')?;
+                    Some(rest[start..end].to_string())
+                })
+                // Event names only (the markers in this test match themselves too).
+                .filter(|e| !e.is_empty() && e.chars().all(|c| c.is_ascii_lowercase() || c == '-'))
+                .collect()
+        };
+        let mut written: Vec<String> = Vec::new();
+        for marker in ["log_ui_event(&app, ", "log_ui_event(app, ", "log_ui_event(&app_for_log, ", "log_ui_event_fields(&app, "] {
+            written.extend(quoted_after(lib, marker));
+        }
+        written.extend(quoted_after(log, " => ").into_iter().filter(|e| e.starts_with("lockdown-")));
+        written.extend(quoted_after(ts, "| ").into_iter());
+        assert!(written.contains(&"lockdown-apps-only".to_string()), "{written:?}");
+        assert!(written.contains(&"remote-arm-refused".to_string()));
+        for e in &written {
+            assert!(super::UI_EVENTS.contains(&e.as_str()), "{e} is written but not allowlisted, so it never reaches the file");
+        }
+        for e in super::UI_EVENTS {
+            assert!(written.iter().any(|w| w == e), "{e} is allowlisted but nothing writes it");
+        }
+        assert!(!super::UI_EVENTS.contains(&"lockdown-incognito-gap"));
+    }
+
+    #[test]
+    fn a_refused_remote_arm_names_only_the_kind_of_device() {
+        assert_eq!(super::remote_device_kind(Some("phone")), "phone");
+        assert_eq!(super::remote_device_kind(Some("desktop")), "desktop");
+        assert_eq!(super::remote_device_kind(Some("web")), "web");
+        for other in [
+            None, Some(""), Some("unknown"), Some("Phone"), Some("android-3f2b9c1e-0d4a-4a8e-9a51-2a7c5f0b8e11"),
+            Some("3f2b9c1e-0d4a-4a8e-9a51-2a7c5f0b8e11"), Some("phone
+session-recorded"), Some("phone device=desktop"),
+        ] {
+            assert_eq!(super::remote_device_kind(other), "unknown", "{other:?}");
+        }
     }
 
     #[test]
@@ -3820,6 +4133,22 @@ mod tests {
         for v in version_of("rustls-webpki") {
             assert!(at_least(&v, [0, 103, 16]), "rustls-webpki {v}");
         }
+    }
+
+    #[test]
+    fn every_release_version_field_names_the_same_version() {
+        // The NSIS name and latest.json come from tauri.conf.json, the about line
+        // from Cargo, the Store package from the manifest: a release bumps them all.
+        let v = env!("CARGO_PKG_VERSION");
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(conf["version"], v, "tauri.conf.json");
+        let pkg: serde_json::Value = serde_json::from_str(include_str!("../../package.json")).unwrap();
+        assert_eq!(pkg["version"], v, "apps/desktop/package.json");
+        let lock = include_str!("../Cargo.lock").replace("\r\n", "\n");
+        assert!(lock.contains(&format!("[[package]]\nname = \"app\"\nversion = \"{v}\"\n")), "Cargo.lock's app entry");
+        let manifest = include_str!("../Package.appxmanifest");
+        assert!(manifest.contains(&format!("Version=\"{v}.0\"\n")) || manifest.contains(&format!("Version=\"{v}.0\"\r\n")), "Package.appxmanifest Identity");
+        assert_eq!(manifest.matches("Version=\"1.").count(), 1, "only the Identity carries the app's version");
     }
 
     #[test]

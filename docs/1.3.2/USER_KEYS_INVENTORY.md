@@ -98,7 +98,7 @@ Notes on scope:
 | `devices/$deviceId/name` | update (relative keys) | Desktop | `hooks/useOmniSync.ts:96` (call `:95`) | string (`"Windows Desktop"` / `"Web Browser"`) | none |
 | `devices/$deviceId/minutesToday` | update with `increment()` | Desktop | `hooks/useOmniSync.ts:97` | number (server increment) | none |
 | `devices/$deviceId/lastSync` | update | Desktop | `hooks/useOmniSync.ts:98` | number (ms epoch) | none |
-| `balance/minutes` | update (relative key) | Desktop | `hooks/useOmniSync.ts:169-171` (fires on every `localMinutes` change, including mount) | number | none |
+| `balance/minutes` | update (relative key) | Desktop | `hooks/useOmniSync.ts` balance write effect (1.3.2: only a local change after one read per account, `balanceSync.ts`; 1.3.1 wrote on every `localMinutes` change, including mount, and looped) | number | none |
 | `presence/state` | set; `onDisconnect().set` | Desktop | `hooks/usePresence.ts:10`, `:31`, `:36` | string `online`/`offline`/`locked-in` | parent (`presence` validate) |
 | `presence/lastChanged` | set; `onDisconnect().set` | Desktop | `hooks/usePresence.ts:12`, `:33`, `:38` | `serverTimestamp()` | parent (`presence` validate) |
 | `friends/$fid` | set; multi-path update | Desktop | `hooks/useFriends.ts:75`, `:89` (call `:88`) | `true` | own |

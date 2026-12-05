@@ -15,6 +15,8 @@ type Props = {
   canLockDown: boolean;
   /** Browsers that keep running with Web Guard, but not in Incognito. */
   incognitoGaps: string[];
+  /** What Lock-In can tell about a closable browser: a profile without Web Guard, another account, a window it can't see, a second copy. */
+  reasons?: { browser: string; text: string }[];
   onStartLockdown: () => void;
   onStartAppsOnly: () => void;
   onClose: () => void;
@@ -43,6 +45,7 @@ export function WebGuardGate({
   wrongAccount = [],
   canLockDown,
   incognitoGaps,
+  reasons = [],
   onStartLockdown,
   onStartAppsOnly,
   onClose,
@@ -83,6 +86,12 @@ export function WebGuardGate({
             reopened. Unsaved typing in them is lost.
           </p>
         )}
+        {canLockDown &&
+          reasons.map((r) => (
+            <p key={r.browser} className="mb-3 rounded-lg border-1 border-ink/30 p-3 text-xs font-bold text-ink">
+              {r.text}
+            </p>
+          ))}
         {canLockDown && wrongAccount.length > 0 && (
           <p className="mb-3 rounded-lg border-1 border-ink/30 p-3 text-xs font-bold text-ink">
             {list(wrongAccount)}: Web Guard is installed but signed in to a different account or signed out — sign in
