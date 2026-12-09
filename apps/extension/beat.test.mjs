@@ -45,8 +45,9 @@ test("a session change from Firebase sends a check-in at once", async () => {
   // before it can be close to going stale (desktop FRESH_MS, 35 s).
   const { readFileSync } = await import("node:fs");
   const bg = readFileSync(new URL("./background.js", import.meta.url), "utf8");
-  const handler = bg.slice(bg.indexOf("userUnsub = onValue(userRef"), bg.indexOf("async function handleMissingProfile"));
-  assert.match(handler, /updateBadge\(\);\s+\/\/[^\n]*\n[^\n]*\n\s+beatShortly\(\);\s+\}\);/);
+  // desktop-sync: the users/{uid} handler is onUserData (userPaths.js).
+  const handler = bg.slice(bg.indexOf("function onUserData("), bg.indexOf("async function handleMissingProfile"));
+  assert.match(handler, /updateBadge\(\);\s+\/\/[^\n]*\n[^\n]*\n\s+beatShortly\(\);\s+\}\s/);
 });
 
 test("check-ins run one at a time, so the second reads the first reply's lock", async () => {

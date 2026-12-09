@@ -635,15 +635,18 @@ mod tests {
         assert_eq!(retry_delay(10), Duration::from_secs(60));
     }
 
-    /// Web Guard 1.3.1 (the Store copy when 1.3.2 shipped) and 1.3.2 send the
-    /// same body; the desktop must take both and count them the same way.
+    /// Web Guard 1.3.1 (the Store copy when 1.3.2 shipped), 1.3.2 (when 1.3.3
+    /// shipped) and 1.3.3 send the same body; the desktop must take all of them
+    /// and count them the same way.
     #[test]
-    fn check_ins_from_web_guard_1_3_1_and_1_3_2_are_accepted_and_cover_the_browser() {
-        // 1.3.2's file is checked against beatBody's output by the extension's
-        // own tests (beat.test.mjs); 1.3.1's is frozen, as that version shipped.
+    fn check_ins_from_web_guard_1_3_1_to_1_3_3_are_accepted_and_cover_the_browser() {
+        // 1.3.3's file is checked against beatBody's output by the extension's
+        // own tests (beat.test.mjs); 1.3.1's and 1.3.2's are frozen, as those
+        // versions shipped.
         for (version, json) in [
             ("1.3.1", include_str!("../../../extension/fixtures/beat-1.3.1.json")),
             ("1.3.2", include_str!("../../../extension/fixtures/beat-1.3.2.json")),
+            ("1.3.3", include_str!("../../../extension/fixtures/beat-1.3.3.json")),
         ] {
             let json = json.trim();
             let body = accept_beat(&request("127.0.0.1:47823", Some(ORIGIN), json), PORT, &ids()).unwrap();

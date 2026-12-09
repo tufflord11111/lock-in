@@ -34,6 +34,7 @@
     "allow-rearm-from-server",
     "allow-lockdown-status",
     "allow-lockdown-set-online",
+    "allow-follow-lockdown",
     "allow-set-close-to-tray",
     "allow-open-web-guard-store",
     "allow-read-snapshot",

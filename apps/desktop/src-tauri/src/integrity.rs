@@ -357,6 +357,16 @@ pub(crate) fn arm_bailout_at(p: &mut LockProfile, now: u64, today: &str, offset_
     BailoutResult { armed: true, deadline: Some(deadline), refused: None, remaining_ms: Some(fuse_ms) }
 }
 
+/// A session id from the webview (sessionState.id), kept only if it is one the
+/// rules would take back (a string of at most 64) and safe to log: letters,
+/// digits, '-' and '_'. Anything else is dropped, never altered.
+pub(crate) fn sanitize_session_id(id: &str) -> Option<String> {
+    let ok = !id.is_empty()
+        && id.len() <= 64
+        && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    ok.then(|| id.to_string())
+}
+
 /// A session this PC started, as Firebase still has it.
 #[derive(Debug, Clone, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]

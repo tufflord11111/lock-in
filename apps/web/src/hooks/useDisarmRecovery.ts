@@ -1,7 +1,10 @@
 import { useEffect, useRef } from "react";
 import { db } from "@lock-in/firebase";
-import { ref, update, push, serverTimestamp } from "firebase/database";
+import { ref, update, push, serverTimestamp, get } from "firebase/database";
 import { invoke } from "@tauri-apps/api/core";
+import { getDeviceId } from "../deviceId";
+import { serverNow } from "../serverTime";
+import { DEVICE_PLATFORM, disarmClearPatch, remoteSessionView } from "./sync";
 
 /** Mirrors the Rust EnforcerState struct (serde emits these names as declared). */
 type EnforcerState = {
@@ -68,13 +71,29 @@ export function useDisarmRecovery(userId: string | undefined) {
         console.info("[LOCK-IN] disarm recovery: latch is SET — clearing stale session state");
 
         try {
+          // desktop-sync (decision 5): an emergency disarm is local to this
+          // PC. Another device's session still running is not stale state:
+          // it is neither cleared nor recorded from here, and the latch stays
+          // set so the remote mirror can't re-arm it here. A later pass (the
+          // next sign-in or launch, once it has ended) or a local start
+          // releases the latch.
+          const deviceId = getDeviceId();
+          const node = (await get(ref(db, `users/${userId}/sessionState`))).val();
+          if (remoteSessionView(node, deviceId, serverNow())) {
+            console.info("[LOCK-IN] disarm recovery: another device's session is running — left alone, latch kept");
+            return;
+          }
+
           // (a) Clear the flags that would otherwise re-arm the enforcer, and the
           //     one the Chrome extension reads. update() (not set()) so sibling
           //     fields such as endTime/objective/blockedUrls survive.
           await update(ref(db, `users/${userId}/config`), { focusActive: false });
           console.info("[LOCK-IN] disarm recovery: cleared config/focusActive");
 
-          await update(ref(db, `users/${userId}/sessionState`), { isActive: false });
+          //     The stop carries THIS PC's id (disarmClearPatch): a session the
+          //     phone started still has the phone's, and the phone ignores a
+          //     stop with its own id as the echo of its own write.
+          await update(ref(db, `users/${userId}/sessionState`), disarmClearPatch(deviceId));
           console.info("[LOCK-IN] disarm recovery: cleared sessionState/isActive");
 
           // (b) Record the disarm as an aborted session. minutes:0 so it cannot
@@ -85,6 +104,7 @@ export function useDisarmRecovery(userId: string | undefined) {
             minutes: 0,
             timestamp: serverTimestamp(),
             status: "aborted",
+            device: DEVICE_PLATFORM, // desktop-sync
           });
           console.info("[LOCK-IN] disarm recovery: logged aborted session record");
         } catch (err) {

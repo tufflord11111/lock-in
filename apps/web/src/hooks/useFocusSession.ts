@@ -1,6 +1,6 @@
 import { db } from "@lock-in/firebase";
 import { markProDue } from "../proWaitlist";
-import { ref, update, increment, onValue, get } from "firebase/database";
+import { ref, update, increment, onValue, get, set, runTransaction } from "firebase/database";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { deviceKind, getDeviceId } from "../deviceId";
@@ -9,9 +9,25 @@ import { logUiEvent } from "../uiEventLog";
 import { reportEngineFailure } from "../engineHealth";
 import type { EnforcerState } from "../components/EnforcerDisarmPanel";
 import { standDownAction } from "./standDown";
-import { SESSION_GUARD, endWithOneRetry } from "./b2";
-import { serverNow } from "../serverTime";
-import { isSessionRunningRefusal, serverSessionToRearm } from "./sessionGuards";
+import { endWithOneRetry } from "./b2";
+import { isConnected, serverNow, serverOffset } from "../serverTime";
+import {
+  type LiveSession,
+  buildStartState,
+  decideStart,
+  historyEntry,
+  liveSession,
+  newSessionId,
+  plannedMinutesLeft,
+  remoteSessionView,
+  secondsUntil,
+  shouldFollowFuse,
+  startTransactionUpdate,
+  toLocalTime,
+  toServerTime,
+} from "./sync";
+import { followerShouldWriteEnd, isSessionRunningRefusal, serverSessionToRearm } from "./sessionGuards";
+import { mergedBlockedUrls } from "./followView";
 import {
   useCallback,
   useEffect,
@@ -24,6 +40,12 @@ import {
 
 /** How long a session-end write may go unacknowledged before we say so. */
 const SESSION_END_ACK_MS = 5000;
+/**
+ * How long a start waits for its transaction before starting here anyway
+ * (desktop-sync). Online it answers in well under a second; offline it isn't
+ * waited for at all.
+ */
+const START_WAIT_MS = 3000;
 
 /**
  * Tell the operator when the end of a session hasn't reached Firebase.
@@ -97,10 +119,17 @@ export function useFocusSession(
   const [isActive, setIsActive] = useState(false);
   const [timeLeft, setTimeLeft] = useState(0);
   const [taskLabel, setTaskLabel] = useState("");
+  // The running session is another device's, followed here (desktop-sync).
+  const [following, setFollowing] = useState(false);
+  /** When this PC's lock on the running session ends, server time: Rust's deadline (desktop-sync). */
+  const [lockEnd, setLockEnd] = useState<number | null>(null);
+  // Another device's session running now, by server time, whether or not it
+  // is enforced here (desktop-sync). Times are server time.
+  const [remoteSession, setRemoteSession] = useState<LiveSession | null>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const totalMinutesRef = useRef(0);
   const initialSecondsRef = useRef(0);
-  // Wall-clock deadline (epoch ms) of the running session, or null. The
+  // Deadline of the running session in SERVER time (epoch ms), or null. The
   // countdown is derived from it rather than decremented once per tick:
   // WebView2 throttles — and after ~5 minutes suspends — timers in a hidden or
   // covered window, and Tauri can't turn that off on Windows
@@ -113,13 +142,18 @@ export function useFocusSession(
   const sessionLiveRef = useRef(false);
   // Latest endSession, for listeners and timers that subscribe once.
   const endSessionRef = useRef<() => void>(() => {});
+  // A local start is deciding between starting and joining (desktop-sync).
+  // The remote mirror leaves sessionState alone meanwhile: the start decides.
+  const startingRef = useRef(false);
+  // Latest adoptRunning (declared further down), for the remote mirror.
+  const adoptRunningRef = useRef<(endServer: number, label: string, follower: boolean) => void>(() => {});
   // Same, for writing the history entries Rust has decided on.
   const flushRecordsRef = useRef<() => void>(() => {});
 
   /** Whole seconds left before the deadline, or null with no session. */
   const secondsRemaining = useCallback((): number | null => {
     if (endTimeRef.current == null) return null;
-    return Math.max(0, Math.ceil((endTimeRef.current - Date.now()) / 1000));
+    return secondsUntil(endTimeRef.current, serverNow());
   }, []);
 
   const clearTimer = useCallback(() => {
@@ -149,6 +183,12 @@ export function useFocusSession(
   useEffect(() => {
     isActiveRef.current = isActive;
   }, [isActive]);
+  const followingRef = useRef(following);
+  useEffect(() => {
+    followingRef.current = following;
+  }, [following]);
+  // Why Rust last stood down, for endSession when the stand-down started it.
+  const standDownReasonRef = useRef<string | null>(null);
 
   /** Local-only stand-down. Idempotent: every step is a no-op when already reset. */
   const resetLocalSession = useCallback(
@@ -162,6 +202,8 @@ export function useFocusSession(
       setIsActive(false);
       setTimeLeft(0);
       setTaskLabel("");
+      setFollowing(false);
+      setLockEnd(null);
       if (typeof (window as any).chrome !== "undefined" && (window as any).chrome.storage) {
         (window as any).chrome.storage.local.set({ timeLeft: null });
       }
@@ -208,6 +250,7 @@ export function useFocusSession(
         }
         if (action === "end-session") {
           console.info(`[LOCK-IN] Rust ended the session (${reason}) — ending it here`);
+          standDownReasonRef.current = reason;
           endSessionRef.current();
           return;
         }
@@ -233,6 +276,30 @@ export function useFocusSession(
   useEffect(() => {
     blockedAppsRef.current = blockedApps;
   }, [blockedApps]);
+  const blockedWebsitesRef = useRef<string[]>(blockedWebsites);
+  useEffect(() => {
+    blockedWebsitesRef.current = blockedWebsites;
+  }, [blockedWebsites]);
+
+  /**
+   * A session joined or followed here blocks this PC's full list, as one
+   * started here does (desktop-sync): Rust gets this PC's apps, and its sites
+   * and apps are added to the session's blockedUrls for Web Guard. Added only,
+   * by transaction, so two PCs joining at once both land.
+   */
+  const addBlockListToSession = useCallback(
+    (list: string[]) => {
+      if (!userId) return;
+      runTransaction(ref(db, `users/${userId}/sessionState/blockedUrls`), (cur) => mergedBlockedUrls(cur, list)).catch(
+        (err) => console.warn("[LOCK-IN] couldn't add this PC's block list to the joined session:", err)
+      );
+    },
+    [userId]
+  );
+  const addBlockListRef = useRef(addBlockListToSession);
+  useEffect(() => {
+    addBlockListRef.current = addBlockListToSession;
+  }, [addBlockListToSession]);
 
   // Stable per-install id, shared with useOmniSync. Stamped onto every
   // sessionState write so the mirror can recognise — and ignore — its own.
@@ -257,10 +324,26 @@ export function useFocusSession(
   // fromRemote:true means the call may not lift the disarm latch and is
   // refused outright while the latch is set.
   useEffect(() => {
-    if (!userId) return;
+    if (!userId) {
+      setRemoteSession(null);
+      return;
+    }
     // Per-subscription, so a re-subscribe (login/logout) skips its own
     // initial payload too.
     let seenInitialPayload = false;
+    // One Bail out per account per day, and the fuse shows and burns on every
+    // device (desktop-sync). Rust's arm_bailout keeps its own once-a-day rule
+    // and its own five minutes, so this can only end a session the way this
+    // PC's own Bail out could.
+    const followRemoteFuse = async (data: unknown) => {
+      const rust = await invoke<EnforcerState>("get_enforcer_state").catch(() => null);
+      if (!shouldFollowFuse(data, deviceId, serverNow(), serverOffset(), rust)) return;
+      const res = await invoke<{ armed: boolean; refused: string | null }>("arm_bailout").catch(() => null);
+      console.info(
+        `[LOCK-IN] another device bailed out of this session — fuse here ${res?.armed ? "armed" : `not armed (${res?.refused ?? "unreachable"})`}`
+      );
+      if (res?.armed) logUiEvent("bailout-armed", userId);
+    };
     const sessRef = ref(db, `users/${userId}/sessionState`);
     const unsub = onValue(
       sessRef,
@@ -269,7 +352,14 @@ export function useFocusSession(
         seenInitialPayload = true;
 
         const data = snap.val();
+        // What the UI says about another device's session (desktop-sync).
+        setRemoteSession(remoteSessionView(data, deviceId, serverNow()));
         if (!data) return;
+        // desktop-sync: a Bail out fuse another device armed on the session
+        // running here starts this PC's own, so both stand down together.
+        // Before the origin check: the phone bailing out of THIS PC's session
+        // writes into a node stamped with this PC's id.
+        if (typeof data.bailoutEnd === "number") void followRemoteFuse(data);
         // Origin check runs BEFORE the initial-payload gate, so a boot-time
         // payload this device wrote itself is dropped like any other echo.
         if (data.originDeviceId === deviceId) return; // our own echo
@@ -283,33 +373,69 @@ export function useFocusSession(
         // every desktop launch used to arm on it). Rust refuses these too.
         if (remoteActive) {
           const end = typeof data.endTime === "number" ? data.endTime : null;
-          if (end === null || end <= Date.now()) {
+          // endTime is server time (desktop-sync), so it's judged by the server's clock.
+          if (end === null || end <= serverNow()) {
             console.info(
-              `[LOCK-IN] ignoring remote session from device ${data.originDeviceId ?? "unknown"} — ${
+              `[LOCK-IN] ignoring remote session from a ${deviceKind(data.originDeviceId)} device — ${
                 end === null ? "it has no endTime" : "its endTime has already passed"
               }`
             );
             return;
           }
+          // Nor on one whose Bail out fuse has burned down: it is over, and
+          // only waiting for its device to say so (desktop-sync).
+          if (!liveSession(data, serverNow())) {
+            console.info(`[LOCK-IN] ignoring remote session from a ${deviceKind(data.originDeviceId)} device — its bail-out fuse has burned down`);
+            return;
+          }
         }
+        // A local start is deciding between starting and joining: it joins
+        // this session itself if it's running, so the mirror stays out of it.
+        if (remoteActive && startingRef.current) return;
         const exeList = blockedAppsRef.current.filter(
           (b) => b.endsWith(".exe") || !b.includes(".")
         );
         console.info(
-          `[LOCK-IN] remote session ${remoteActive ? "START" : "STOP"} from device ${
-            data.originDeviceId ?? "unknown"
-          }`
+          `[LOCK-IN] remote session ${remoteActive ? "START" : "STOP"} from a ${
+            deviceKind(data.originDeviceId)
+          } device`
         );
+        // desktop-sync: another device's session locks this PC too (Rust
+        // refuses it only while the disarm latch is set, and ignores it over a
+        // session already armed here), and the countdown shows it.
         invoke("update_enforcement", {
           isActive: remoteActive,
           blockedList: remoteActive ? exeList : [],
-          endTime: remoteActive ? (data.endTime ?? null) : null,
+          // Rust keeps deadlines in this PC's clock.
+          endTime: remoteActive ? toLocalTime(data.endTime, serverOffset()) : null,
           fromRemote: true,
           // For the desktop's log line: the kind of device, never its id.
           remoteDevice: deviceKind(data.originDeviceId),
-        }).catch((err) =>
-          console.warn("[Enforcer] remote session mirror failed:", err)
-        );
+          ...(remoteActive
+            ? {
+                objective: typeof data.objective === "string" ? data.objective : "",
+                uid: userId,
+                plannedMinutes: plannedMinutesLeft(data.endTime, serverNow()),
+                sessionId: typeof data.id === "string" ? data.id : null,
+                follower: true,
+              }
+            : {}),
+        })
+          .then(async () => {
+            if (!remoteActive || isActiveRef.current) return;
+            const rust = await invoke<EnforcerState>("get_enforcer_state").catch(() => null);
+            if (!rust?.focus_active || !rust.session_follower || rust.session_end_time == null) return;
+            if (isActiveRef.current) return;
+            addBlockListRef.current([...blockedWebsitesRef.current, ...blockedAppsRef.current]);
+            // Rust's deadline, in case it capped it: the countdown shows what
+            // is enforced here.
+            adoptRunningRef.current(
+              toServerTime(rust.session_end_time, serverOffset()),
+              typeof data.objective === "string" ? data.objective : "",
+              true
+            );
+          })
+          .catch((err) => console.warn("[Enforcer] remote session mirror failed:", err));
       },
       (err) => console.error("[LOCK-IN] sessionState listener error:", err)
     );
@@ -330,21 +456,21 @@ export function useFocusSession(
       for (const record of state.pending_records ?? []) {
         // Another account signed in on this PC: leave it for its owner.
         if (record.uid && record.uid !== userId) continue;
+        // desktop-sync: another device's session, followed here. Its entry is
+        // that device's to write, so the session counts once.
+        if (record.follower) {
+          await invoke("ack_session_record", { endedAt: record.ended_at });
+          continue;
+        }
         const key = `session-${record.ended_at}`;
         const [existing, sessionNode] = await Promise.all([
           get(ref(db, `users/${userId}/sessionHistory/${key}`)),
           get(ref(db, `users/${userId}/sessionState`)),
         ]);
         if (!existing.exists()) {
-          const bailedOut = record.status === "bailed-out";
           const updates: Record<string, unknown> = {
-            [`users/${userId}/sessionHistory/${key}`]: {
-              objective: record.objective,
-              minutes: record.minutes,
-              timestamp: record.ended_at,
-              status: record.status,
-              ...(bailedOut ? { bailedOut: true } : {}),
-            },
+            // Tagged device "windows" and the session's id (desktop-sync).
+            [`users/${userId}/sessionHistory/${key}`]: historyEntry(record, serverOffset()),
           };
           if (record.minutes > 0) {
             const day = new Date(record.ended_at).toLocaleDateString("en-CA");
@@ -397,6 +523,17 @@ export function useFocusSession(
     if (!sessionLiveRef.current) return;
     sessionLiveRef.current = false;
 
+    // desktop-sync: was this another device's session, and did a Bail out
+    // fuse end it? Read before Rust stands down and forgets both (when the
+    // stand-down started this, Rust has already, and its reason says).
+    const stoodDownFor = standDownReasonRef.current;
+    standDownReasonRef.current = null;
+    const before = await invoke<EnforcerState>("get_enforcer_state").catch(() => null);
+    const endedHow = {
+      follower: followingRef.current || before?.session_follower === true,
+      voided: stoodDownFor === "bailout-expired" || typeof before?.bailout_deadline === "number",
+    };
+
     // STEP 0 (1.3.1 H2): Rust decides whether the session may end. Before its
     // deadline it refuses, and the way out is Bail out. Any other failure (an
     // enforcer we can't reach) still ends the session here: fail open.
@@ -413,7 +550,7 @@ export function useFocusSession(
         // at zero and asked to stop every second until the real end.
         const rust = await invoke<EnforcerState>("get_enforcer_state").catch(() => null);
         if (rust?.focus_active && rust.session_end_time != null && rust.session_end_time > Date.now()) {
-          endTimeRef.current = rust.session_end_time;
+          endTimeRef.current = toServerTime(rust.session_end_time, serverOffset());
         } else {
           reportWriteFailure(err instanceof Error ? err.message : String(err), undefined, "info");
         }
@@ -439,6 +576,8 @@ export function useFocusSession(
     setIsActive(false);
     setTimeLeft(0);
     setTaskLabel("");
+    setFollowing(false);
+    setLockEnd(null);
     if (updatePresence) {
       updatePresence("online");
     }
@@ -450,6 +589,16 @@ export function useFocusSession(
     if (typeof (window as any).chrome !== 'undefined'
         && (window as any).chrome.storage) {
       (window as any).chrome.storage.local.set({ timeLeft: null });
+    }
+
+    // desktop-sync: another device's session that reached its end is that
+    // device's to clear (it ends there at the same server time). Writing it
+    // from here could clear a longer session there that Rust capped here.
+    // After a Bail out fuse, whoever's session it was, the clear goes out from
+    // here too: it is what tells Web Guard the fuse has burned down.
+    if (!followerShouldWriteEnd(endedHow)) {
+      console.log("[SESSION] endSession complete — another device's session; its own device clears it");
+      return;
     }
 
     // STEP 5: ONE atomic write for the session flag and the extension's flag.
@@ -533,19 +682,50 @@ export function useFocusSession(
     startCountdownRef.current = startCountdown;
   }, [startCountdown]);
 
+  /**
+   * Show a running session's countdown here and tick it to its end. Used for a
+   * session joined at Start and one armed from the remote mirror (desktop-sync).
+   * `endServer` is server time; `follower` says it's another device's.
+   */
+  const adoptRunning = useCallback(
+    (endServer: number, label: string, follower: boolean) => {
+      const remaining = secondsUntil(endServer, serverNow());
+      endTimeRef.current = endServer;
+      sessionLiveRef.current = true;
+      totalMinutesRef.current = Math.ceil(remaining / 60);
+      initialSecondsRef.current = remaining;
+      setTaskLabel(label);
+      setTimeLeft(remaining);
+      setIsActive(true);
+      setFollowing(follower);
+      setLockEnd(endServer);
+      startCountdown();
+      if (updatePresence) updatePresence("locked-in");
+    },
+    [startCountdown, updatePresence]
+  );
+  useEffect(() => {
+    adoptRunningRef.current = adoptRunning;
+  }, [adoptRunning]);
+
   const startSession = useCallback(
     (minutes: number, label: string, options: { appsOnly?: boolean; lockdown?: boolean; blocksSites?: boolean } = {}) => {
       if (!userId) return;
+      // One start at a time: the first is still deciding whether to join.
+      if (startingRef.current) return;
       if (options.appsOnly) logUiEvent("start-apps-only", userId);
       clearTimer();
       const seconds = Math.max(0, Math.floor(minutes * 60));
       if (seconds === 0) return;
+      const objective = label.trim();
 
       totalMinutesRef.current = minutes;
       initialSecondsRef.current = seconds;
-      setTaskLabel(label.trim());
+      setTaskLabel(objective);
       setTimeLeft(seconds);
       setIsActive(true);
+      setFollowing(false);
+      setLockEnd(null);
 
       // ── Build split payloads ────────────────────────────────────────
       // exeList  → Rust sniper (process names only)
@@ -553,78 +733,148 @@ export function useFocusSession(
       const exeList = blockedApps.filter(b => b.endsWith(".exe") || !b.includes("."));
       console.log('[Session] blockedApps received:', blockedApps);
       console.log('[Session] exeList after filter:', exeList);
-      
+
       // Apps-only: no site list goes out for this session.
       const masterBlockList = [
         ...(options.appsOnly ? [] : blockedWebsites),
         ...blockedApps,
       ];
 
-      // Broadcast full session state to Firebase for extension to read.
-      //
-      // ONE atomic write for sessionState and config/focusActive. They were two
-      // separate unguarded writes; if focusActive:true landed without the new
-      // sessionState, the extension saw focusActive with the previous session's
-      // endTime-less sessionState and blocked indefinitely — and boot
-      // reconciliation, which needs sessionState.isActive, could never clear it.
-      const startedAt = Date.now();
-      const endTime = startedAt + seconds * 1000;
-      endTimeRef.current = endTime;
-      sessionLiveRef.current = true;
+      // Server time (desktop-sync): the session's times are the same on every
+      // device whatever each one's clock says. Rust gets them in this PC's clock.
+      const proposed = buildStartState({
+        id: newSessionId(),
+        startedAt: serverNow(), // also lets this PC re-arm the session if its state file is lost (M7)
+        lengthMs: seconds * 1000,
+        kind: "manual",
+        objective,
+        blockedUrls: masterBlockList,
+        originDeviceId: deviceId, // lets the cross-device mirror skip this write's echo
+      });
+      // It carries guard 2: Web Guard and the rules hold it to its end (1.3.1 B2).
       const startMessage =
         "Couldn't save the start of your session. Your browser extension may not block sites during it, and other devices won't see it running.";
+
+      // ── Start, or join the session already running (desktop-sync) ──────
+      // A transaction on sessionState: if another device's session is running
+      // (by server time) this one is not written, and this PC joins that one
+      // instead, so two devices starting at once end up in ONE session.
+      //
+      // config/focusActive is written only after the new sessionState has
+      // committed. 1.3.1 wrote the two in one atomic update for the same
+      // reason: focusActive:true landing without the new sessionState left the
+      // extension blocking with the previous session's endTime-less state, and
+      // boot reconciliation could never clear it. A transaction can't be part
+      // of a multi-path update, so the order now gives that guarantee.
+      startingRef.current = true;
+      const sessionRef = ref(db, `users/${userId}/sessionState`);
+      const focusRef = ref(db, `users/${userId}/config/focusActive`);
+      const writeStart = () =>
+        runTransaction(sessionRef, (current) => startTransactionUpdate(current, proposed, serverNow())).then(
+          (r) => ({ committed: r.committed, value: r.snapshot.val() as unknown })
+        );
+      const afterTx = (r: { committed: boolean; value: unknown }, retried: boolean): void => {
+        if (r.committed) {
+          // A commit that only arrived after the session's end (it sat queued
+          // offline) must not raise focusActive for a session that's over.
+          if (proposed.endTime > serverNow()) guardWrite(set(focusRef, true), startMessage);
+          return;
+        }
+        // Aborted for a session that has ended since: write ours after all.
+        if (!retried && !liveSession(r.value, serverNow())) {
+          writeStart().then((again) => afterTx(again, true), (err) => reportWriteFailure(startMessage, err));
+        }
+        // Otherwise another device's session is running: this PC joined it, or
+        // (an offline start) runs its own here only — the design accepts that.
+      };
+      let tx: Promise<{ committed: boolean; value: unknown }>;
       try {
-        guardWrite(
-          update(ref(db), {
-            [`users/${userId}/sessionState`]: {
-              isActive: true,
-              guard: SESSION_GUARD, // Web Guard and the rules hold it to its end (1.3.1 B2)
-              startedAt, // lets this PC re-arm the session if its state file is lost (M7)
-              endTime,
-              objective: label.trim(),
-              blockedUrls: masterBlockList,
-              originDeviceId: deviceId, // lets the cross-device mirror skip this write's echo
-            },
-            [`users/${userId}/config/focusActive`]: true,
-          }),
-          startMessage
-        );
+        tx = writeStart();
       } catch (err) {
-        // update() validates synchronously, before guardWrite sees a promise.
-        reportWriteFailure(startMessage, err);
+        // runTransaction validates synchronously, before a promise exists.
+        tx = Promise.reject(err);
       }
+      tx.then((r) => afterTx(r, false), (err) => reportWriteFailure(startMessage, err));
 
-      // Signal Rust sniper (exe list only — don't send "youtube.com" to taskkill)
-      console.log("REACT: Firing Rust sniper ACTIVE signal...", exeList);
-      // endTime travels to Rust so a session that outlives this webview (quit +
-      // relaunch) still has a deadline the enforcer can expire it against.
-      invoke("update_enforcement", {
-        isActive: true,
-        blockedList: exeList,
-        endTime,
-        objective: label.trim(),
-        uid: userId,
-        lockdown: options.lockdown === true,
-        blocksSites: options.blocksSites === true && !options.appsOnly,
-        // Rust caps the deadline at now + this (1.3.1 H2).
-        plannedMinutes: Math.ceil(minutes),
-      })
-        .then((res) => console.log("RUST RESPONSE:", res))
-        .catch((err) =>
-          reportEngineFailure(
-            "update_enforcement(start)",
-            "The enforcer didn't start, so apps won't be blocked this session. Restart Lock-In and start again.",
-            err
-          )
+      const armHere = (args: Record<string, unknown>) =>
+        invoke("update_enforcement", {
+          isActive: true,
+          blockedList: exeList,
+          uid: userId,
+          lockdown: options.lockdown === true,
+          blocksSites: options.blocksSites === true && !options.appsOnly,
+          ...args,
+        });
+      const engineFailed = (err: unknown) =>
+        reportEngineFailure(
+          "update_enforcement(start)",
+          "The enforcer didn't start, so apps won't be blocked this session. Restart Lock-In and start again.",
+          err
         );
 
-      startCountdown();
+      void decideStart(tx, { connected: isConnected(), waitMs: START_WAIT_MS, serverNow }).then(async (outcome) => {
+        startingRef.current = false;
+        if (outcome.kind === "join") {
+          const joined = outcome.session;
+          const follower = joined.originDeviceId !== deviceId;
+          console.info(
+            `[LOCK-IN] joining the session already running from a ${deviceKind(joined.originDeviceId)} device until ${new Date(joined.endTime).toISOString()}`
+          );
+          let rust: EnforcerState | null = null;
+          try {
+            await armHere({
+              endTime: toLocalTime(joined.endTime, serverOffset()),
+              objective: joined.objective || objective,
+              // Rust caps the deadline at now + this (1.3.1 H2).
+              plannedMinutes: plannedMinutesLeft(joined.endTime, serverNow()),
+              sessionId: joined.id,
+              follower,
+            });
+          } catch (err) {
+            // The remote mirror may have armed it here a moment ago: then
+            // Rust is running it already, and that's the session to show.
+            rust = await invoke<EnforcerState>("get_enforcer_state").catch(() => null);
+            if (!rust?.focus_active) engineFailed(err);
+          }
+          rust ??= await invoke<EnforcerState>("get_enforcer_state").catch(() => null);
+          // The session's own focusActive is set; this only repairs one that
+          // isn't (the other device's write was lost). Allowed mid-session.
+          guardWrite(set(focusRef, true), startMessage);
+          // This PC's full list, the one a start here would have written.
+          addBlockListToSession(masterBlockList);
+          // Rust's deadline, as the mirror shows it: Rust caps a session at
+          // 240 minutes from now, and the countdown shows what's enforced here.
+          adoptRunning(
+            rust?.focus_active && rust.session_end_time != null
+              ? toServerTime(rust.session_end_time, serverOffset())
+              : joined.endTime,
+            joined.objective || objective,
+            follower
+          );
+          return;
+        }
 
-      if (updatePresence) {
-        updatePresence("locked-in");
-      }
+        // Start here. endTime travels to Rust so a session that outlives this
+        // webview (quit + relaunch) still has a deadline the enforcer can
+        // expire it against.
+        endTimeRef.current = proposed.endTime;
+        sessionLiveRef.current = true;
+        console.log("REACT: Firing Rust sniper ACTIVE signal...", exeList);
+        armHere({
+          endTime: toLocalTime(proposed.endTime, serverOffset()),
+          objective,
+          // Rust caps the deadline at now + this (1.3.1 H2).
+          plannedMinutes: Math.ceil(minutes),
+          sessionId: proposed.id,
+          follower: false,
+        })
+          .then((res) => console.log("RUST RESPONSE:", res))
+          .catch(engineFailed);
+        startCountdown();
+        if (updatePresence) updatePresence("locked-in");
+      });
     },
-    [clearTimer, endSession, startCountdown, blockedApps, blockedWebsites, updatePresence, userId, deviceId],
+    [clearTimer, startCountdown, adoptRunning, addBlockListToSession, blockedApps, blockedWebsites, updatePresence, userId, deviceId],
   );
 
   // (2) PULL — on every userId transition, ask Rust and reconcile BOTH ways.
@@ -647,7 +897,7 @@ export function useFocusSession(
       if (s.focus_active) return s;
       try {
         const snap = await get(ref(db, `users/${userId}/sessionState`));
-        const session = serverSessionToRearm(snap.val(), deviceId, userId, Date.now());
+        const session = serverSessionToRearm(snap.val(), deviceId, userId, serverNow(), serverOffset());
         if (!session) return s;
         const rearmed = await invoke<boolean>("rearm_from_server", { session });
         if (!rearmed) return s;
@@ -691,8 +941,10 @@ export function useFocusSession(
           // original start — the pre-restart portion was never observed here.
           totalMinutesRef.current = Math.ceil(remaining / 60);
           initialSecondsRef.current = remaining;
-          endTimeRef.current = s.session_end_time;
+          endTimeRef.current = toServerTime(s.session_end_time, serverOffset());
           sessionLiveRef.current = true;
+          setFollowing(s.session_follower === true);
+          setLockEnd(endTimeRef.current);
           setTaskLabel("Untitled Session");
           setTimeLeft(remaining);
           setIsActive(true);
@@ -726,10 +978,11 @@ export function useFocusSession(
   // blocking indefinitely.
   //
   // Only this device's own, provably expired session is cleared:
-  //   - originDeviceId === deviceId → endTime came from THIS machine's clock,
-  //     so there is no cross-device skew, and another device's live session is
-  //     never touched.
-  //   - endTime < now → a session with no deadline is left alone.
+  //   - originDeviceId === deviceId → another device's live session is never
+  //     touched.
+  //   - endTime < server now → a session with no deadline is left alone.
+  //     endTime is server time (desktop-sync); one 1.3.1 wrote is in this PC's
+  //     clock, which is off from the server's by the skew at most.
   //   - isActiveRef → a session started here since boot is never clobbered.
   //     A start made before the snapshot is delivered is also safe: its
   //     optimistic write is already in the local view, so the snapshot shows
@@ -748,7 +1001,7 @@ export function useFocusSession(
         const s = snap.val();
         if (!s || s.isActive !== true) return;
         if (s.originDeviceId !== deviceId) return;
-        if (typeof s.endTime !== "number" || s.endTime >= Date.now()) return;
+        if (typeof s.endTime !== "number" || s.endTime >= serverNow()) return;
         if (isActiveRef.current) {
           console.info("[LOCK-IN] reconcile: stale session found, but a local session has started — skipping");
           return;
@@ -785,6 +1038,12 @@ export function useFocusSession(
     isActive,
     timeLeft,
     taskLabel,
+    /** The running session is another device's, followed here (desktop-sync). */
+    following,
+    /** When this PC's lock on the running session ends, server time (desktop-sync). */
+    lockEnd,
+    /** Another device's session running now, enforced here or not (desktop-sync). */
+    remoteSession,
     startSession,
     endSession,
   };

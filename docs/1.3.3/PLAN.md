@@ -2,6 +2,8 @@
 
 ## Web Guard: let Google sign-in through accounts.youtube.com
 
+**Status (8 Dec 2026): done on `release-1.3.3`.** One change from the proposal below: the allow rule's filter is `|https://accounts.youtube.com/accounts/`, case-sensitive (HTTPS, that host only, no subdomains), not `||accounts.youtube.com/accounts/`. `isSignInHop` matches the same, with no port. The manual check below is still to do.
+
 ### What happens
 
 With YouTube blocked during a session, a Google sign-in can land on Web Guard's block page partway through. This was seen on a passkey challenge on accounts.google.com, continuing to passwords.google.com.

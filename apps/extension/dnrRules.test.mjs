@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildRules, sameRules, sanitizeDomain, PERMANENT_RULE_ID, SESSION_RULE_ID } from "./dnrRules.js";
+import { buildRules, sameRules, sanitizeDomain, PERMANENT_RULE_ID, SESSION_RULE_ID, SIGN_IN_ALLOW_RULE_ID } from "./dnrRules.js";
 
 test("sanitizeDomain reduces an entry to its domain", () => {
   assert.equal(sanitizeDomain("youtube.com"), "youtube.com");
@@ -17,7 +17,8 @@ test("sanitizeDomain refuses what would reject the whole rule update", () => {
 
 test("session rule only while locked, permanent rule always", () => {
   const lists = { sessionSites: ["youtube.com"], permanentSites: ["x.com"] };
-  assert.deepEqual(buildRules({ ...lists, locked: true }).map((r) => r.id), [SESSION_RULE_ID, PERMANENT_RULE_ID]);
+  // 1.3.3: blocking youtube.com also brings the sign-in allow rule (see mirrors.test.mjs).
+  assert.deepEqual(buildRules({ ...lists, locked: true }).map((r) => r.id), [SESSION_RULE_ID, PERMANENT_RULE_ID, SIGN_IN_ALLOW_RULE_ID]);
   assert.deepEqual(buildRules({ ...lists, locked: false }).map((r) => r.id), [PERMANENT_RULE_ID]);
 });
 

@@ -8,6 +8,10 @@ export type SessionRecord = {
   status: string;
   objective: string;
   uid: string | null;
+  /** sessionState.id of the session, when known (desktop-sync). */
+  session_id?: string | null;
+  /** Another device's session, followed here: its history is that device's to write. */
+  follower?: boolean;
 };
 
 /** Mirrors the Rust EnforcerState struct (serde emits these names as declared). */
@@ -32,6 +36,17 @@ export type EnforcerState = {
   /** Blocks removed during this session, still enforced until it ends (1.3.1 H1). */
   session_held?: string[];
   session_started_at?: number | null;
+  /** sessionState.id of the running session, when known (desktop-sync). */
+  session_id?: string | null;
+  /** The running session is another device's, followed here (desktop-sync). */
+  session_follower?: boolean;
+  /** The followed session this PC's lock ended at the 240-minute cap, by id: never re-armed here (desktop-sync). */
+  capped_session_id?: string | null;
+  /** The running session closes browsers without Web Guard. */
+  browser_lockdown?: boolean;
+  session_blocks_sites?: boolean;
+  /** Epoch ms (this PC's clock) a Bail out fuse burns down, or null. */
+  bailout_deadline?: number | null;
 };
 
 type Props = {

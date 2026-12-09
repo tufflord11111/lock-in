@@ -154,7 +154,7 @@ once the report comes back, and not before:
 
 Don't tell people to add an exclusion as the first answer.
 
-## Decisions (Cayden, 4 Nov)
+## Decisions (the owner, 4 Nov)
 
 1. Items 1–3 done now in 1.2.10. Items 6–7 not requested.
 2. No signing for now.

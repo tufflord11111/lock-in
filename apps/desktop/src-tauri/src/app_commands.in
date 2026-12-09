@@ -26,6 +26,7 @@
     "rearm_from_server",
     "lockdown_status",
     "lockdown_set_online",
+    "follow_lockdown",
     "set_close_to_tray",
     "open_web_guard_store",
     "read_snapshot",

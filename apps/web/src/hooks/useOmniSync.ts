@@ -1,10 +1,12 @@
 import { useEffect, useState, useMemo, useRef } from "react";
 import { db } from "@lock-in/firebase";
-import { ref, onValue, get, increment, update, set } from "firebase/database";
+import { ref, onValue, get, increment, update } from "firebase/database";
 import { invoke } from "@tauri-apps/api/core";
 import { getDeviceId } from "../deviceId";
 import { onEngineFailure } from "../engineHealth";
 import { balanceToWrite, storedMinutes, UNREAD, type BalanceSync } from "../balanceSync";
+import { DEVICE_PLATFORM } from "./sync";
+import { minutesTodayOf, ownDailyReset } from "./deviceDay";
 
 interface DeviceStats {
   id: string;
@@ -42,19 +44,17 @@ export function useOmniSync(
   }, []);
 
   // ── DAILY RESET LOGIC ──────────────────────────────────────────
+  // desktop-sync: only THIS device's entry is reset, never the devices node:
+  // wiping it deleted the phone's entry and its FCM token every day. Other
+  // devices reset their own; deviceDay.ts makes stale ones count nothing.
   const checkDailyReset = async () => {
     if (!userId) return;
     const today = new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD
-    const configRef = ref(db, `users/${userId}/config`);
-    const snapshot = await get(configRef);
-    const data = snapshot.val();
-    
-    if (data?.lastResetDate !== today) {
-      // New day detected! Wipe all devices to reset everyone to 0 mins.
-      const devicesRef = ref(db, `users/${userId}/devices`);
-      await set(devicesRef, null);
-      await update(configRef, { lastResetDate: today });
-      console.log(`🌅 [System] New day detected (${today}). Daily minutes reset.`);
+    const ownRef = ref(db, `users/${userId}/devices/${deviceId}`);
+    const reset = ownDailyReset((await get(ownRef)).val(), today);
+    if (reset) {
+      await update(ownRef, reset);
+      console.log(`🌅 [System] New day detected (${today}). This device's minutes reset.`);
     }
   };
 
@@ -95,7 +95,9 @@ export function useOmniSync(
         const deviceRef = ref(db, `users/${userId}/devices/${deviceId}`);
         await update(deviceRef, {
           name: deviceName,
+          platform: DEVICE_PLATFORM, // which kind of device this is (desktop-sync)
           ...(minutes > 0 ? { minutesToday: increment(minutes) } : {}),
+          minutesDate: new Date(now).toLocaleDateString('en-CA'), // the day these minutes are for
           lastSync: now,
         });
       } catch (error) {
@@ -135,9 +137,12 @@ export function useOmniSync(
 
         let total = 0;
         const stats: DeviceStats[] = [];
+        const today = new Date().toLocaleDateString('en-CA');
+        const dayOf = (ms: number) => new Date(ms).toLocaleDateString('en-CA');
 
         Object.entries(data).forEach(([id, device]: [string, any]) => {
-          const mins = device.minutesToday || 0;
+          // Only minutes for today count: no device wipes the others any more.
+          const mins = minutesTodayOf(device, today, dayOf);
           total += mins;
           stats.push({
             id,

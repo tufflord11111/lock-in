@@ -1,0 +1,12 @@
+{
+  "productName": "Lock-In Dev",
+  "identifier": "com.lockin.app.dev",
+  "bundle": {
+    "createUpdaterArtifacts": false
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": []
+    }
+  }
+}

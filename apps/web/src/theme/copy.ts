@@ -599,9 +599,18 @@ const SAFETY = {
   "bailout.explain":
     "Bailing out ends this session in {fuse} — and voids it. No minutes, no streak, however far in you are. Blocking continues until then, and it can't be cancelled.",
   "bailout.counting": "Bailing out in {remaining}",
+  "bailout.countingFromPhone": "Bailing out from your phone · {remaining} left",
+  "bailout.countingFromOther": "Bailing out from your other device · {remaining} left",
   "bailout.countingSub": "Blocking continues until then. This can't be cancelled.",
   "bailout.usedToday": "You've already bailed out today.",
   "bailout.voidNotice": "Session voided — bailed out. No minutes recorded.",
+  // desktop-sync: a session started on another device of this account.
+  "sync.following": "started on your other device. it ends here at the same time.",
+  "sync.lockCapped": "started on your other device. laptop lock ends at {time}, the longest it locks for. the session goes on there until {end}.",
+  "sync.notHere": "a session from your other device runs until {time}. it isn't blocking on this pc.",
+  "sync.capped": "a session from your other device runs until {time}. this pc's lock for it ended at the 240-minute limit, and that session won't lock it again.",
+  "sync.latchPaused":
+    "after the emergency disarm, sessions from your other devices are paused on this pc. one runs until {time}. start a session here to join it.",
   "hold.warning": "Bail out ends it early, but voids the whole session.",
   "hold.instruction": "Hold to start",
 } as const;

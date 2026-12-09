@@ -1,12 +1,12 @@
 {
   "name": "@lock-in/extension",
-  "version": "1.3.2",
+  "version": "1.3.3",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "node --test dnrRules.test.mjs beat.test.mjs lockState.test.mjs sessionSites.test.mjs sessionHold.test.mjs mirrors.test.mjs version.test.mjs guardInputs.test.mjs badge.test.mjs logPrivacy.test.mjs"
+    "test": "node --test dnrRules.test.mjs beat.test.mjs lockState.test.mjs sessionSites.test.mjs sessionHold.test.mjs mirrors.test.mjs version.test.mjs guardInputs.test.mjs badge.test.mjs logPrivacy.test.mjs userPaths.test.mjs serverClock.test.mjs"
   },
   "dependencies": {
     "firebase": "^12.11.0"

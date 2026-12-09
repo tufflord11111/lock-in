@@ -11,6 +11,10 @@ import { HoldButton } from "../components/HoldButton";
 import { LockMark } from "../components/LockMark";
 import { Sticker } from "../theme/stickers";
 import { ref, onValue } from "firebase/database";
+import type { LiveSession } from "../hooks/sync";
+import { toLocalTime } from "../hooks/sync";
+import { idleSyncLine, laptopLockCap } from "../hooks/followView";
+import { serverNow, serverOffset } from "../serverTime";
 
 const presets = [{ minutes: 25 }, { minutes: 45 }, { minutes: 60 }, { minutes: 90 }];
 
@@ -25,6 +29,12 @@ type DashboardProps = {
   isActive: boolean;
   timeLeft: number;
   taskLabel: string;
+  /** The running session is another device's, followed here (desktop-sync). */
+  following?: boolean;
+  /** When this PC's lock on the running session ends, server time (desktop-sync). */
+  lockEnd?: number | null;
+  /** Another device's session running now, in server time (desktop-sync). */
+  remoteSession?: LiveSession | null;
   onEndSession: () => void;
   intentions: Intention[];
   setIntentions: (intentions: Intention[]) => void;
@@ -40,6 +50,9 @@ export function Dashboard({
   isActive,
   timeLeft,
   taskLabel,
+  following = false,
+  lockEnd = null,
+  remoteSession = null,
   onEndSession,
   intentions,
   setIntentions,
@@ -79,6 +92,41 @@ export function Dashboard({
       window.clearInterval(id);
     };
   }, [isActive]);
+
+  /**
+   * Rust's disarm latch, read while idle with another device's session running:
+   * it decides which line says why that session isn't blocking here
+   * (desktop-sync). null until read, or if it can't be.
+   */
+  const [disarmLatch, setDisarmLatch] = useState<boolean | null>(null);
+  /** The session whose lock here ended at the 240-minute cap, by id (desktop-sync). */
+  const [cappedId, setCappedId] = useState<string | null>(null);
+  const remoteLive = !isActive && remoteSession != null;
+  useEffect(() => {
+    if (!remoteLive) return;
+    let alive = true;
+    const read = () =>
+      invoke<{ disarm_latch?: boolean; capped_session_id?: string | null }>("get_enforcer_state")
+        .then((s) => {
+          if (!alive) return;
+          setDisarmLatch(s.disarm_latch === true);
+          setCappedId(s.capped_session_id ?? null);
+        })
+        .catch(() => alive && setDisarmLatch(null));
+    void read();
+    const id = window.setInterval(read, 5000);
+    return () => {
+      alive = false;
+      window.clearInterval(id);
+    };
+  }, [remoteLive]);
+  /** A server time as this PC's clock shows it, in the format "Ends at" uses. */
+  const clockTime = (server: number) =>
+    new Date(toLocalTime(server, serverOffset())).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  // A followed session longer than Rust's 240-minute cap (desktop-sync).
+  const cappedAt = laptopLockCap(following, remoteSession?.endTime, lockEnd);
+  // Re-checked on the minute re-render (nowTick): no event marks its end.
+  const idleLine = idleSyncLine(remoteSession, disarmLatch, serverNow(), cappedId);
 
   const [sessions, setSessions] = useState<{ minutes?: number; timestamp?: number }[]>(
     () => (bootSnapshot()?.sessionHistory ?? []) as { minutes?: number; timestamp?: number }[]
@@ -428,9 +476,16 @@ export function Dashboard({
                     {formatTime(timeLeft)}
                   </h1>
                   
-                  <p className="text-[10px] font-black label-sm text-ink/60 mb-10 text-center w-full truncate px-4">
+                  <p className={`text-[10px] font-black label-sm text-ink/60 ${following ? "mb-2" : "mb-10"} text-center w-full truncate px-4`}>
                     {t("session.target", { task: taskLabel || (t("session.untitledTarget") ?? "") })}
                   </p>
+                  {following && (
+                    <p className="text-[10px] font-bold text-ink-muted mb-8 text-center leading-snug" role="status">
+                      {cappedAt === null
+                        ? t("sync.following")
+                        : t("sync.lockCapped", { time: clockTime(cappedAt), end: clockTime(remoteSession!.endTime) })}
+                    </p>
+                  )}
   
                   {/* The way out of a running session is the fuse, not a
                       button that undoes the commitment the operator made. The
@@ -450,6 +505,11 @@ export function Dashboard({
                 </div>
               ) : (
                 <div className="w-full flex flex-col items-center">
+                  {idleLine && (
+                    <p className="text-[11px] font-bold text-ink-muted text-center leading-snug mb-6" role="status">
+                      {t(idleLine.key, { time: clockTime(idleLine.endServer) })}
+                    </p>
+                  )}
                   <p className="text-[10px] font-black label-plain tracking-[0.4em] text-ink/30 mb-8">{t("session.label")}</p>
                   {t("session.sub", { apps: String(stats.apps), sites: String(stats.sites) }) && (
                     <p className="text-[11px] font-bold text-ink-muted -mt-6 mb-8">

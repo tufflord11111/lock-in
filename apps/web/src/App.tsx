@@ -48,6 +48,8 @@ import { awaitWriteOrQueue } from "./offlineWrite";
 import { reportEngineFailure } from "./engineHealth";
 import { Login } from "./screens/Login";
 import { WebGuardGate } from "./components/WebGuardGate";
+import { FollowLockdownNotice } from "./components/FollowLockdownNotice";
+import { followLockdownStep, type BrowserStatus, type FollowRust } from "./hooks/followLockdown";
 
 const CHROME_WEB_STORE_URL = "https://chromewebstore.google.com/detail/pcmcaccnegefcjhdabjjfhaakjfeocea";
 
@@ -492,7 +494,7 @@ function AppInner() {
 
   const { stale: extensionQuiet, isStaleNow: extensionQuietNow } = useExtensionPresence(user?.uid);
   const sessionSites = useSessionSites(user?.uid, WEB_BLOCKLIST);
-  const { isActive, timeLeft, taskLabel, startSession, endSession } = useFocusSession(
+  const { isActive, timeLeft, taskLabel, following, lockEnd, remoteSession, startSession, endSession } = useFocusSession(
     user?.uid,
     setTotalMinutesFocused,
     blockedApps,
@@ -572,6 +574,45 @@ function AppInner() {
     },
     [reachable, sessionSites, extensionQuietNow, startSession, user?.uid]
   );
+
+  // desktop-sync: a session from another device, armed here by the mirror,
+  // closes browsers without Web Guard as a local start that blocks sites does.
+  // No one here chose it, so a 30-second warning with "close now" comes first
+  // (followLockdown.ts). Once per session (its end time keys it).
+  const [followLockdown, setFollowLockdown] = useState<{ closable: string[]; startedAt: number } | null>(null);
+  const followLockdownFor = useRef<number | null>(null);
+  const lockDownFollowed = useCallback(() => {
+    setFollowLockdown(null);
+    invoke<boolean>("follow_lockdown").catch((err) =>
+      reportEngineFailure(
+        "follow_lockdown",
+        "Lock-In couldn't start closing browsers for the session from your other device. Apps are still blocked.",
+        err
+      )
+    );
+  }, []);
+  useEffect(() => {
+    if (!isActive || !following) {
+      setFollowLockdown(null);
+      followLockdownFor.current = null;
+      return;
+    }
+    let alive = true;
+    (async () => {
+      const rust = await invoke<FollowRust & { session_end_time: number | null }>("get_enforcer_state").catch(() => null);
+      if (!alive || !rust || rust.session_end_time == null || followLockdownFor.current === rust.session_end_time) return;
+      const status = await invoke<BrowserStatus>("lockdown_status", { uid: user?.uid ?? null }).catch(() => null);
+      if (!alive) return;
+      const step = followLockdownStep(rust, sessionSites.length, status);
+      if (step === "none") return;
+      followLockdownFor.current = rust.session_end_time;
+      if (step === "lock-now") lockDownFollowed();
+      else setFollowLockdown({ closable: status?.closable ?? [], startedAt: Date.now() });
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [isActive, following, sessionSites.length, user?.uid, lockDownFollowed]);
 
   useCompanionSettings(user && emailVerified ? user.uid : undefined);
 
@@ -935,6 +976,14 @@ function AppInner() {
         />
       )}
 
+      {followLockdown && (
+        <FollowLockdownNotice
+          closable={followLockdown.closable}
+          startedAt={followLockdown.startedAt}
+          onLockDown={lockDownFollowed}
+        />
+      )}
+
       <PendingPermanentBanner userId={user.uid} />
 
       <UpdateBanner />
@@ -948,6 +997,9 @@ function AppInner() {
               isActive={isActive}
               timeLeft={timeLeft}
               taskLabel={taskLabel}
+              following={following}
+              lockEnd={lockEnd}
+              remoteSession={remoteSession}
               onEndSession={() => endSession()}
               intentions={intentions}
               setIntentions={setIntentions}

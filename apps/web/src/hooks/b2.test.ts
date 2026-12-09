@@ -16,7 +16,9 @@ const denied = Object.assign(new Error("PERMISSION_DENIED: Permission denied"), 
 describe("item 1: sessions this build starts are guarded, and their ends get through", () => {
   it("the start write stamps guard: 2", () => {
     expect(SESSION_GUARD).toBe(2);
-    expect(src("./useFocusSession.ts")).toMatch(/isActive: true,\n\s+guard: SESSION_GUARD,/);
+    // desktop-sync: the start state is built in sync.ts, and the start writes it.
+    expect(src("./sync.ts")).toMatch(/isActive: true,\n\s+guard: SESSION_GUARD,/);
+    expect(src("./useFocusSession.ts")).toMatch(/const proposed = buildStartState\(/);
   });
 
   it("knows a guarded session the rules still hold, as the rules do", () => {
@@ -63,7 +65,9 @@ describe("item 1: sessions this build starts are guarded, and their ends get thr
   it("Bail out writes the fuse's end in server time", () => {
     expect(bailoutEndFor(T + 5 * MIN, -1500)).toBe(T + 5 * MIN - 1500);
     const b = src("../components/BailOut.tsx");
-    expect(b).toContain("sessionState/bailoutEnd");
+    // desktop-sync: bailoutEnd goes out with bailoutBy, in one update of sessionState.
+    expect(b).toContain("ref(db, `users/${uid}/sessionState`)");
+    expect(b).toContain("await update(at, { bailoutEnd, bailoutBy });");
     expect(b).toContain("bailoutEndFor(res.deadline, serverOffset())");
   });
 });

@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { HoldButton } from "./HoldButton";
 import { useCopy } from "../theme/copy";
 import { logUiEvent } from "../uiEventLog";
-import { ref, set } from "firebase/database";
+import { onValue, ref, update } from "firebase/database";
 import { db } from "@lock-in/firebase";
 import { bailoutEndFor, isPermissionDenied } from "../hooks/b2";
 import { serverNow, serverOffset } from "../serverTime";
+import { getDeviceId } from "../deviceId";
+import { bailedOutTodayOnServer, bailoutLines, bailoutView, toLocalTime } from "../hooks/sync";
 
 type BailoutResult = {
   armed: boolean;
@@ -33,20 +35,24 @@ function clock(ms: number): string {
 }
 
 const today = () => new Date().toLocaleDateString("en-CA");
+const dayOf = (ms: number) => new Date(ms).toLocaleDateString("en-CA");
 
 /**
- * Tell Web Guard and the rules when the fuse burns down (1.3.1 B2), in server
- * time. The rules take it once, and only at least 4.5 minutes out; a write that
- * arrived late (queued offline) is refused, so it is sent once more from the
- * server's now. Rust's own fuse is unaffected either way.
+ * Tell Web Guard, the rules and the account's other devices when the fuse
+ * burns down (1.3.1 B2), in server time, and that this PC armed it
+ * (bailoutBy, desktop-sync): the other devices show it and stand down with
+ * it. The rules take bailoutEnd once, and only at least 4.5 minutes out; a
+ * write that arrived late (queued offline) is refused, so it is sent once
+ * more from the server's now. Rust's own fuse is unaffected either way.
  */
 async function writeBailoutEnd(uid: string, bailoutEnd: number, deadline: number): Promise<void> {
-  const at = ref(db, `users/${uid}/sessionState/bailoutEnd`);
+  const at = ref(db, `users/${uid}/sessionState`);
+  const bailoutBy = getDeviceId();
   try {
-    await set(at, bailoutEnd);
+    await update(at, { bailoutEnd, bailoutBy });
   } catch (err) {
     if (!isPermissionDenied(err)) return console.warn("[LOCK-IN] bailoutEnd write failed:", err);
-    await set(at, serverNow() + Math.max(0, deadline - Date.now()) + 1_000).catch((e) =>
+    await update(at, { bailoutEnd: serverNow() + Math.max(0, deadline - Date.now()) + 1_000, bailoutBy }).catch((e) =>
       console.warn("[LOCK-IN] bailoutEnd refused twice; sites stay blocked until the session's end:", e)
     );
   }
@@ -77,6 +83,21 @@ export function BailOut({ userId, className = "" }: { userId?: string; className
   const [refusal, setRefusal] = useState<string | null>(null);
   /** What Rust says a fuse armed now would burn for — DEV_MODE shortens it. */
   const [fuseMs, setFuseMs] = useState(5 * 60 * 1000);
+  // desktop-sync: one Bail out per account per day, across devices. The
+  // running session (a fuse another device armed) and the history (a bail-out
+  // on any device today) say what the server knows.
+  const deviceId = useMemo(getDeviceId, []);
+  const [sessionNode, setSessionNode] = useState<unknown>(null);
+  const [historyNode, setHistoryNode] = useState<unknown>(null);
+  useEffect(() => {
+    if (!userId) return;
+    const offs = [
+      onValue(ref(db, `users/${userId}/sessionState`), (s) => setSessionNode(s.val()), () => {}),
+      onValue(ref(db, `users/${userId}/sessionHistory`), (s) => setHistoryNode(s.val()), () => {}),
+    ];
+    return () => offs.forEach((off) => off());
+  }, [userId]);
+  const serverUsedToday = bailedOutTodayOnServer(sessionNode, historyNode, today(), dayOf);
 
   // Rust is the only source of truth for the fuse; poll it rather than keep a
   // second copy that could disagree after a restart or a sign-out.
@@ -104,6 +125,11 @@ export function BailOut({ userId, className = "" }: { userId?: string; className
   const arm = useCallback(async () => {
     if (!isTauri) return;
     setRefusal(null);
+    // Another device used today's bail-out: refused here too (desktop-sync).
+    if (serverUsedToday) {
+      setRefusal("used-today");
+      return;
+    }
     try {
       const res = await invoke<BailoutResult>("arm_bailout") /* Rust uses this PC's local date (1.3.1 H2) */;
       if (res.armed) {
@@ -119,28 +145,45 @@ export function BailOut({ userId, className = "" }: { userId?: string; className
     } catch (err) {
       console.error("[LOCK-IN] arm_bailout failed:", err);
     }
-  }, [peek, userId]);
+  }, [peek, userId, serverUsedToday]);
 
-  const burning = deadline !== null && deadline > now;
+  const offset = serverOffset();
+  const view = bailoutView({
+    rustDeadline: deadline,
+    rustUsedToday: usedToday || refusal === "used-today",
+    serverUsedToday,
+    node: sessionNode,
+    deviceId,
+    localNow: now,
+    offsetMs: offset,
+  });
 
-  if (burning) {
+  // What it says comes from bailoutLines (sync.ts, tested there): this PC's
+  // fuse, another device's ("Bailing out from your phone · 4:12 left", and
+  // today's bail-out is used), or used today. Showing only: the session stays
+  // enforced until it ends, by Rust and the session's own stop.
+  const remaining = view.kind === "burning" ? clock(toLocalTime(view.endServer, offset) - now) : "";
+  const lines = bailoutLines(view, remaining);
+
+  if (lines.length > 0) {
+    const [head, ...rest] = lines;
     return (
       <div className={`flex flex-col items-center gap-1 ${className}`} role="status">
-        <p className="text-sm font-black text-danger tabular-nums">
-          {t("bailout.counting", { remaining: clock(deadline - now) })}
+        <p
+          className={
+            view.kind === "burning"
+              ? "text-sm font-black text-danger tabular-nums text-center"
+              : "text-[10px] font-bold text-ink-muted text-center leading-snug"
+          }
+        >
+          {t(head.key, head.vars)}
         </p>
-        <p className="text-[10px] font-bold text-ink-muted text-center leading-snug">
-          {t("bailout.countingSub")}
-        </p>
+        {rest.map((l) => (
+          <p key={l.key} className="text-[10px] font-bold text-ink-muted text-center leading-snug">
+            {t(l.key, l.vars)}
+          </p>
+        ))}
       </div>
-    );
-  }
-
-  if (usedToday || refusal === "used-today") {
-    return (
-      <p className={`text-[10px] font-bold text-ink-muted text-center leading-snug ${className}`} role="status">
-        {t("bailout.usedToday")}
-      </p>
     );
   }
 
