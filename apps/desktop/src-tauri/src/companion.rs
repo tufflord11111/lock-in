@@ -298,7 +298,7 @@ pub const TRAY_ITEM_ID: &str = "parrot";
 
 /// The tray's "Show parrot". Ticked only while the bird exists.
 pub fn tray_item(app: &AppHandle) -> tauri::Result<CheckMenuItem<Wry>> {
-    let item = CheckMenuItem::with_id(app, TRAY_ITEM_ID, "Show parrot", true, false, None::<&str>)?;
+    let item = CheckMenuItem::with_id(app, TRAY_ITEM_ID, "Show L.White", true, false, None::<&str>)?;
     let state = app.state::<CompanionState>();
     *state.tray_item.lock().unwrap_or_else(|e| e.into_inner()) = Some(item.clone());
     Ok(item)
@@ -548,7 +548,7 @@ unsafe fn give_focus_back(overlay: HWND) {
 
 fn build_overlay(app: &AppHandle) -> tauri::Result<()> {
     let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("parrot.html".into()))
-        .title("Lock-In parrot")
+        .title("L.White")
         .transparent(true)
         .decorations(false)
         .shadow(false)

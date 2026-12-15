@@ -23,9 +23,9 @@ The desktop was built from `ffe946b`. Later commits on `release-1.3.2` change on
 | 0.4 | Live rules = lock-in-android `rules-2026-12-03` | PASS (2026-12-05). The live readback equals the tag's `database.rules.json` plus the trailing newline the CLI writes. Saved as `C:\dev\lockin-rules-backups\live-20261205-014204-check-1.3.2.rules.json`. Nothing deployed. |
 | 1.1–1.2 | Web Guard build and zip | PASS. manifest 1.3.2, same 16 files as 1.3.1's zip, permissions unchanged. Secrets grep on `dist` empty. |
 | 1.3–1.4 | Chrome Web Store | Web Guard 1.3.2 live. |
-| 2.1 | NSIS build and sign | Built (Tuff), 2026-12-05 11:17. `check-release-exe` ok on `app.exe`. |
+| 2.1 | NSIS build and sign | Built (the founder), 2026-12-05 11:17. `check-release-exe` ok on `app.exe`. |
 | 2.2–2.3 | latest.json and signature | PASS. Verifier: key id 0DB322BC512E782C, signature and trusted comment verify, latest.json matches. Version 1.3.2, URL `…/releases/download/v1.3.2/Lock-In_1.3.2_x64-setup.exe`, pub_date 2026-12-05T03:17:58Z. Secrets grep (`TAURI_SIGNING`, `KEY_PASSWORD`) empty on the installer and `app.exe`. |
-| 2.4 | Install over 1.3.1 on the test laptop | PASS (Tuff, 2026-12-05). 1.3.2 installed over the 1.3.1 direct install. `ui-events.log` 2026-12-05T06:06:51Z: `lockdown-start` with `gap=none`. |
+| 2.4 | Install over 1.3.1 on the test laptop | PASS (the founder, 2026-12-05). 1.3.2 installed over the 1.3.1 direct install. `ui-events.log` 2026-12-05T06:06:51Z: `lockdown-start` with `gap=none`. |
 
 ## Notes
 

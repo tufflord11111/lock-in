@@ -1,2 +1,2 @@
-export { app, auth, db } from "./config";
+export { app, auth, db, functions } from "./config";
 export type { SessionDocument } from "./schema";

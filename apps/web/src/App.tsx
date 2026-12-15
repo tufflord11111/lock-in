@@ -7,11 +7,23 @@ import { ref, onValue, update } from "firebase/database";
 import { BottomNav, type AppTab } from "./components/BottomNav";
 import { X } from "lucide-react";
 import { useFocusSession } from "./hooks/useFocusSession";
+import { countdown } from "./hooks/sync";
 import { useCompanionSettings, useCompanionStart } from "./hooks/useCompanion";
 import { useOmniSync } from "./hooks/useOmniSync";
 import { usePresence } from "./hooks/usePresence";
+import { useAccountLog } from "./hooks/useAccountLog";
+import { usePackSync } from "./hooks/usePackSync";
+import { useWeeklyGoal } from "./hooks/useWeeklyGoal";
 import { PerformanceLog as Analytics } from "./screens/PerformanceLog";
 import { Dashboard } from "./screens/Dashboard";
+import { REDESIGN_14 } from "./redesign/flag";
+import { Home14 } from "./redesign/Home14";
+import { Session14 } from "./redesign/Session14";
+import { Finish14 } from "./redesign/Finish14";
+import { useFinish } from "./redesign/finish";
+import { ConnectPhone14, connectSeen, markConnectSeen } from "./redesign/ConnectPhone14";
+import { Progress14, useCompletedCount } from "./redesign/Progress14";
+import { navTabs } from "./redesign/progress";
 import { BlockRegistry } from "./screens/BlockRegistry";
 import { KillFeed } from "./components/KillFeed";
 import WelcomeSequence from "./components/WelcomeSequence";
@@ -48,6 +60,11 @@ import { awaitWriteOrQueue } from "./offlineWrite";
 import { reportEngineFailure } from "./engineHealth";
 import { Login } from "./screens/Login";
 import { WebGuardGate } from "./components/WebGuardGate";
+import { FollowLockdownNotice } from "./components/FollowLockdownNotice";
+import { followLockdownStep, type BrowserStatus, type FollowRust } from "./hooks/followLockdown";
+import { useEntitlement } from "./billing/useEntitlement";
+import { useTrialReminder } from "./billing/useTrialReminder";
+import { Paywall } from "./billing/Paywall";
 
 const CHROME_WEB_STORE_URL = "https://chromewebstore.google.com/detail/pcmcaccnegefcjhdabjjfhaakjfeocea";
 
@@ -325,6 +342,12 @@ function AppInner() {
 
   // Sync blockedApps for Rust process killer.
   const stats = useLockInStats(user?.uid);
+  // 1.4 redesign: the session that just ended here, for the finish screen (only ever set with the flag on).
+  const [finished, closeFinish] = useFinish();
+  // 1.4 redesign: Connect your phone, once on first run here, then from the phone pill or the finish screen.
+  const [connectOpen, setConnectOpen] = useState(false);
+  // 1.4 redesign: the nav opens as sessions are completed (no read with the flag off).
+  const completedSessions = useCompletedCount(REDESIGN_14 ? user?.uid : undefined);
   useSnapshotWriter(user?.uid);
   const { reachable, settled: reachabilitySettled, checking: reachabilityChecking, retry: retryReachable } = useReachable();
   // A database connection that stays down while its host answers gets cycled.
@@ -484,23 +507,35 @@ function AppInner() {
     setTotalMinutesFocused
   );
   
-  const { updatePresence } = usePresence(user?.uid);
-
   // Clears stale session flags left behind by an emergency disarm, then
   // releases the Rust latch. Runs once per boot, on first successful auth.
   useDisarmRecovery(user?.uid);
 
+  // 1.4.0: Lock-In Pro. NEW starts consult this (gatedStartSession), and following
+  // another device's session (useFocusSession). Nothing already running does.
+  const billing = useEntitlement(user?.uid);
+  // The free week's reminder (SG opt-out rules): a toast when due, or on the next open.
+  useTrialReminder(user?.uid, billing);
+  const startGateRef = useRef(() => billing.gate);
+  startGateRef.current = () => billing.gate;
+  const [paywallOpen, setPaywallOpen] = useState(false);
+
   const { stale: extensionQuiet, isStaleNow: extensionQuietNow } = useExtensionPresence(user?.uid);
   const sessionSites = useSessionSites(user?.uid, WEB_BLOCKLIST);
-  const { isActive, timeLeft, taskLabel, startSession, endSession } = useFocusSession(
+  const { isActive, timeLeft, taskLabel, following, remoteSession, runningHere, startSession, endSession } = useFocusSession(
     user?.uid,
     setTotalMinutesFocused,
     blockedApps,
     WEB_BLOCKLIST,
-    updatePresence,
     // A re-armed session (M7) cleared any disarm latch: send the lists again.
-    () => setRearmNonce((n) => n + 1)
+    () => setRearmNonce((n) => n + 1),
+    // Without Pro the phone's session isn't followed here, as on the phone.
+    billing.gate === "open"
   );
+  usePresence(user?.uid, runningHere);
+  const accountLog = useAccountLog(user?.uid);
+  usePackSync(user?.uid, accountLog);
+  const { goal, next: goalNext, setGoal } = useWeeklyGoal(user?.uid);
 
   // Refused while a session runs, like the tray's Quit (signOutGuard.ts). The
   // buttons are disabled too; this covers any other path to it.
@@ -532,6 +567,13 @@ function AppInner() {
   } | null>(null);
   const gatedStartSession = useCallback(
     async (minutes: number, label: string) => {
+      // Paywall (1.4.0): a new session needs Pro when the switch is on. Nothing
+      // else asks: a running session, disarm, Bail out, history, sign-out and
+      // account deletion never go through here.
+      if (startGateRef.current() !== "open") {
+        setPaywallOpen(true);
+        return;
+      }
       const blocksSites = sessionSites.length > 0;
       if (blocksSites) {
         const status = await invoke<{
@@ -573,21 +615,53 @@ function AppInner() {
     [reachable, sessionSites, extensionQuietNow, startSession, user?.uid]
   );
 
+  // desktop-sync: a session from another device, armed here by the mirror,
+  // closes browsers without Web Guard as a local start that blocks sites does.
+  // No one here chose it, so a 30-second warning with "close now" comes first
+  // (followLockdown.ts). Once per session (its end time keys it).
+  const [followLockdown, setFollowLockdown] = useState<{ closable: string[]; startedAt: number } | null>(null);
+  const followLockdownFor = useRef<number | null>(null);
+  const lockDownFollowed = useCallback(() => {
+    setFollowLockdown(null);
+    invoke<boolean>("follow_lockdown").catch((err) =>
+      reportEngineFailure(
+        "follow_lockdown",
+        "Lock-In couldn't start closing browsers for the session from your other device. Apps are still blocked.",
+        err
+      )
+    );
+  }, []);
+  useEffect(() => {
+    if (!isActive || !following) {
+      setFollowLockdown(null);
+      followLockdownFor.current = null;
+      return;
+    }
+    let alive = true;
+    (async () => {
+      const rust = await invoke<FollowRust & { session_end_time: number | null }>("get_enforcer_state").catch(() => null);
+      if (!alive || !rust || rust.session_end_time == null || followLockdownFor.current === rust.session_end_time) return;
+      const status = await invoke<BrowserStatus>("lockdown_status", { uid: user?.uid ?? null }).catch(() => null);
+      if (!alive) return;
+      const step = followLockdownStep(rust, sessionSites.length, status);
+      if (step === "none") return;
+      followLockdownFor.current = rust.session_end_time;
+      if (step === "lock-now") lockDownFollowed();
+      else setFollowLockdown({ closable: status?.closable ?? [], startedAt: Date.now() });
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [isActive, following, sessionSites.length, user?.uid, lockDownFollowed]);
+
   useCompanionSettings(user && emailVerified ? user.uid : undefined);
 
   // The bird's Start 25. It ends up in the same place as the dashboard's button.
   useCompanionStart({
     canStart: !!user && emailVerified && onboardingComplete === true && !isActive,
     start: gatedStartSession,
-    askingFirst: pendingStart !== null,
+    askingFirst: pendingStart !== null || paywallOpen,
   });
-
-  // Global Timer Formatter
-  const formatTime = (seconds: number) => {
-    const m = Math.floor(seconds / 60);
-    const s = seconds % 60;
-    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-  };
 
   // Safety-net: 8 s hard ceiling — dep array [] so the timer is set once and never
   // cancelled early by a loading->false transition (the old [loading] dep bug).
@@ -686,6 +760,7 @@ function AppInner() {
         {/* Same slot and conditions as the baseline question, never during a session. */}
         {onboardingComplete === true &&
           profile.usernameSet !== false &&
+          !billing.paywallOn &&
           showProCard({ due: proDueNow, asked: proAskedNow, isActive, baselineShowing: !baselineDone }) && (
             <ProWaitlist userId={user.uid} onDone={() => setProAskedNow(true)} />
           )}
@@ -695,7 +770,7 @@ function AppInner() {
           <StudyFollowup
             userId={user.uid}
             isActive={isActive}
-            otherCard={!baselineDone || showProCard({ due: proDueNow, asked: proAskedNow, isActive, baselineShowing: !baselineDone })}
+            otherCard={!baselineDone || (!billing.paywallOn && showProCard({ due: proDueNow, asked: proAskedNow, isActive, baselineShowing: !baselineDone }))}
           />
         )}
 
@@ -801,7 +876,7 @@ function AppInner() {
                 {isActive && (
                   <div className="flex flex-col items-end">
                     <p className="text-[9px] font-bold mb-1" style={{ color: "var(--header-muted)" }}>{t("session.active")}</p>
-                    <p className="text-xl font-black tabular-nums leading-none">{formatTime(timeLeft)}</p>
+                    <p className="text-xl font-black tabular-nums leading-none">{countdown(timeLeft)}</p>
                   </div>
                 )}
                 <div className="text-right flex flex-col">
@@ -852,6 +927,8 @@ function AppInner() {
               <h1 className="text-3xl font-bold tracking-tight text-ink capitalize">
                 {currentTab === "home"
                   ? t("dashboard.title")
+                  : currentTab === "progress"
+                  ? t("nav.progress")
                   : currentTab === "analytics"
                   ? t("plan.title")
                   : currentTab === "pack"
@@ -892,7 +969,7 @@ function AppInner() {
               >
                 <div className="flex flex-col items-end">
                   <p className="text-[8px] font-black label-sm text-surface-inverse/60 leading-none mb-1">{t("session.active")}</p>
-                  <p className="text-xl font-black tabular-nums leading-none tracking-tight">{formatTime(timeLeft)}</p>
+                  <p className="text-xl font-black tabular-nums leading-none tracking-tight">{countdown(timeLeft)}</p>
                 </div>
                 <div className="h-6 w-px bg-surface-inverse/20" />
                 <p className="text-[10px] font-bold label-plain tracking-tight text-surface-inverse/90 max-w-[100px] truncate leading-tight">
@@ -935,25 +1012,63 @@ function AppInner() {
         />
       )}
 
+      {paywallOpen && (
+        <Paywall
+          gate={billing.gate}
+          entitlement={billing.entitlement}
+          cachedEntitlement={billing.cachedEntitlement}
+          onRetry={billing.retry}
+          onClose={() => setPaywallOpen(false)}
+        />
+      )}
+
+      {followLockdown && (
+        <FollowLockdownNotice
+          closable={followLockdown.closable}
+          startedAt={followLockdown.startedAt}
+          onLockDown={lockDownFollowed}
+        />
+      )}
+
       <PendingPermanentBanner userId={user.uid} />
 
       <UpdateBanner />
 
       <main className="flex-1 overflow-hidden relative">
         <div className="h-full w-full max-w-[1600px] mx-auto px-10 pt-10 pb-10 overflow-hidden">
-          {currentTab === "home" ? (
-            <Dashboard 
+          {/* 1.4 redesign, flag on only: Home while nothing runs here or on another
+              device, and this PC's own session. A session followed from another
+              device, or one running there only, stays the Dashboard's: it has
+              the lines that explain those. */}
+          {currentTab === "home" && REDESIGN_14 && !isActive && !remoteSession ? (
+            <Home14
+              userId={user.uid}
+              onStartSession={gatedStartSession}
+              devMode={devMode}
+              onConnectPhone={() => setConnectOpen(true)}
+            />
+          ) : currentTab === "home" && REDESIGN_14 && isActive && !following ? (
+            <Session14 userId={user.uid} timeLeft={timeLeft} taskLabel={taskLabel} onEndSession={() => endSession()} />
+          ) : currentTab === "home" ? (
+            <Dashboard
               userId={user.uid}
               onStartSession={gatedStartSession}
               isActive={isActive}
               timeLeft={timeLeft}
               taskLabel={taskLabel}
+              following={following}
+              remoteSession={remoteSession}
+              followGate={billing.gate}
               onEndSession={() => endSession()}
               intentions={intentions}
               setIntentions={setIntentions}
               blocklistHydrated={blocklistHydrated}
               devMode={devMode}
+              goal={goal}
+              goalNext={goalNext}
             />
+          ) : currentTab === "progress" && REDESIGN_14 ? (
+            <Progress14 userId={user.uid} streak={stats.streak} goal={goal} goalNext={goalNext} />
           ) : currentTab === "analytics" ? (
             <Analytics userId={user.uid} />
           ) : currentTab === "pack" ? (
@@ -970,13 +1085,44 @@ function AppInner() {
               isSyncing={isSyncing}
               engineOffline={engineOffline}
               sessionActive={isActive}
+              goal={goal}
+              goalNext={goalNext}
+              setGoal={setGoal}
             />
           )}
         </div>
       </main>
 
+      {REDESIGN_14 && finished && !isActive && (
+        <Finish14
+          userId={user.uid}
+          record={finished}
+          streak={stats.streak}
+          onDone={closeFinish}
+          onConnectPhone={() => {
+            closeFinish();
+            setConnectOpen(true);
+          }}
+        />
+      )}
+
+      {REDESIGN_14 && !isActive && (connectOpen || (onboardingComplete === true && !connectSeen(user.uid))) && (
+        <ConnectPhone14
+          userId={user.uid}
+          email={user.email}
+          onDone={() => {
+            markConnectSeen(user.uid);
+            setConnectOpen(false);
+          }}
+        />
+      )}
+
       {/* NAVIGATION BAR - FIXED ROYAL BLUE V2 */}
-      <BottomNav currentTab={currentTab} onChange={setCurrentTab} />
+      <BottomNav
+        currentTab={currentTab}
+        onChange={setCurrentTab}
+        tabs={REDESIGN_14 ? navTabs(completedSessions) : undefined}
+      />
     </div>
   );
 }

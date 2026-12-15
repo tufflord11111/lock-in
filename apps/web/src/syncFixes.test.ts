@@ -27,7 +27,7 @@ describe("fix 1: Sign out is refused while a session runs", () => {
   it("is allowed only with no session, and says why as tray Quit does", () => {
     expect(signOutAllowed(false)).toBe(true);
     expect(signOutAllowed(true)).toBe(false);
-    expect(SIGN_OUT_DURING_SESSION).toBe("End the session or Bail out first");
+    expect(SIGN_OUT_DURING_SESSION).toBe("End the session or take a break first");
   });
 
   it("both header buttons are disabled with the reason, and nothing calls logout unguarded", () => {

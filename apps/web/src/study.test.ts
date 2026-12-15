@@ -78,7 +78,9 @@ describe("item 4 follow-up: the countdown follows a deadline Rust moved", () => 
     const hook = src("./hooks/useFocusSession.ts");
     const branch = hook.slice(hook.indexOf("if (isSessionRunningRefusal(err)) {"));
     expect(branch).toMatch(/const rust = await invoke<EnforcerState>\("get_enforcer_state"\)/);
-    expect(branch).toMatch(/endTimeRef\.current = rust\.session_end_time;/);
-    expect(branch.indexOf("endTimeRef.current = rust.session_end_time")).toBeLessThan(branch.indexOf("startCountdownRef.current()"));
+    // desktop-sync: the countdown runs on server time, Rust's deadline is this PC's clock.
+    const follow = "endTimeRef.current = toServerTime(rust.session_end_time, serverOffset());";
+    expect(branch).toContain(follow);
+    expect(branch.indexOf(follow)).toBeLessThan(branch.indexOf("startCountdownRef.current()"));
   });
 });

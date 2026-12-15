@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { GoogleSignIn } from "../auth/GoogleButton";
 import { Sticker } from "../theme/stickers";
 import { motion, AnimatePresence } from "framer-motion";
 import { Shield, Zap, User, Mail, Key, RotateCcw, ArrowLeft, CheckCircle } from "lucide-react";
@@ -377,6 +378,9 @@ export function Login({ onLogin, onRegister, onForgotPassword }: LoginProps) {
                 </span>
               </div>
             </button>
+
+            {/* Sign in with Google (1.4.0): desktop only, when a client id is configured */}
+            <GoogleSignIn disabled={isLoading} />
 
             {/* Toggle login ↔ register */}
             <button

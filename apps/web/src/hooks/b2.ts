@@ -10,7 +10,7 @@ export const END_GRACE_MS = 120_000;
 const RETRY_PAD_MS = 2_000;
 const MAX_RETRY_WAIT_MS = 6 * 60_000;
 
-export const DELETE_DURING_SESSION = "Finish or bail out of your session before deleting your account.";
+export const DELETE_DURING_SESSION = "Finish your session or take a break before deleting your account.";
 export const VERIFY_FIRST = "Verify your email to add friends or change your handle.";
 export const PACK_TEXT = {
   waiting: "Waiting for them to add you back.",

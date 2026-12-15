@@ -1,5 +1,5 @@
-// The desktop Pro waitlist (1.3.1). Nothing is sold and nothing is built: it
-// records whether someone wants to hear when Pro exists, and optionally what
+// The desktop Pro waitlist (1.3.1). Nothing is sold (1.4.0 ships Pro switched off): it
+// records whether someone wants to hear when Pro is available, and optionally what
 // they'd use and pay, in Android's proInterest schema (android-v01
 // ProInterest.record) so both apps write one shape and the rule
 // (database.rules.json users/$uid/proInterest) checks it.

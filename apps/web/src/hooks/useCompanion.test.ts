@@ -101,6 +101,6 @@ describe("Show the parrot", () => {
     const { readFileSync } = await import("node:fs");
     const settings = readFileSync(new URL("../components/CompanionSettings.tsx", import.meta.url), "utf8");
     expect(settings).toMatch(/onClick=\{\(\) => void writeCompanionSettings\(userId, \{ enabled: !settings\.enabled \}\)\}/);
-    expect(settings).toMatch(/aria-label="Show the parrot"/);
+    expect(settings).toMatch(/aria-label="Show L.White"/);
   });
 });

@@ -40,7 +40,7 @@ export function Session({ uid }: Props) {
           {!expired && (
             <>
               <p style={{ margin: 0, fontWeight: 800 }}>
-                Ends at {endTime !== null ? hhmm(endTime) : "—"}. Bail out is on your laptop.
+                Ends at {endTime !== null ? hhmm(endTime) : "—"}. To take a break, use your laptop.
               </p>
               <p className="muted" style={{ margin: 0 }}>
                 Your desktop enforcer and browser extension are following this session live.

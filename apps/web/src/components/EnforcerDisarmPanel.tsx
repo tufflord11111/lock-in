@@ -8,6 +8,16 @@ export type SessionRecord = {
   status: string;
   objective: string;
   uid: string | null;
+  /** sessionState.id of the session, when known (desktop-sync). */
+  session_id?: string | null;
+  /** Another device's session, followed here: its history is that device's to write. */
+  follower?: boolean;
+  /** A schedule started it: locked all the same, but not focus time. */
+  scheduled?: boolean;
+  /** When this PC started enforcing it, this PC's clock (honest minutes). */
+  started_at?: number | null;
+  /** How long this PC really locked it, awake (honest minutes). */
+  locked_ms?: number;
 };
 
 /** Mirrors the Rust EnforcerState struct (serde emits these names as declared). */
@@ -32,6 +42,19 @@ export type EnforcerState = {
   /** Blocks removed during this session, still enforced until it ends (1.3.1 H1). */
   session_held?: string[];
   session_started_at?: number | null;
+  /** How long this PC has really locked the running session, awake (honest minutes). */
+  session_locked_ms?: number;
+  /** sessionState.id of the running session, when known (desktop-sync). */
+  session_id?: string | null;
+  /** The running session is another device's, followed here (desktop-sync). */
+  session_follower?: boolean;
+  /** A schedule started the running session (sessionState.kind). */
+  session_scheduled?: boolean;
+  /** The running session closes browsers without Web Guard. */
+  browser_lockdown?: boolean;
+  session_blocks_sites?: boolean;
+  /** Epoch ms (this PC's clock) a Bail out fuse burns down, or null. */
+  bailout_deadline?: number | null;
 };
 
 type Props = {

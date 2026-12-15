@@ -4,7 +4,6 @@ import { db } from "@lock-in/firebase";
 import {
   bootSnapshot,
   emptySnapshot,
-  trimHistory,
   trimSessions,
   writeSnapshot,
   type Snapshot,
@@ -36,7 +35,7 @@ export function useSnapshotWriter(userId: string | undefined): void {
     // Only this account's boot snapshot may seed the draft.
     const boot = bootSnapshot();
     const previous = boot?.uid === userId ? boot : null;
-    draft.current = new SnapshotDraft({ ...(previous ?? emptySnapshot(userId)), uid: userId });
+    draft.current = new SnapshotDraft({ ...(previous ?? emptySnapshot(userId)), uid: userId, history: {} });
     const writeIfReady = () => {
       if (draft.current?.writable()) writeSnapshot(draft.current.snapshot);
     };
@@ -99,9 +98,6 @@ export function useSnapshotWriter(userId: string | undefined): void {
               ? ((entry as { name: string }).name)
               : "",
         }));
-      }),
-      listen("history", (v, s) => {
-        s.history = trimHistory((v ?? {}) as Record<string, number>);
       }),
       listen("sessionHistory", (v, s) => {
         s.sessionHistory = trimSessions((v ?? {}) as Record<string, unknown>);

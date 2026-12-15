@@ -35,11 +35,24 @@ describe("Pro waitlist (1.3.1 item 8)", () => {
   it("is due only once a completed entry is written, and mounts beside the baseline card", () => {
     expect(src("./hooks/useFocusSession.ts")).toMatch(/logUiEvent\("session-recorded", userId\);\n.*\n\s+if \(record\.status === "completed"\) markProDue\(\);/);
     const app = src("./App.tsx");
-    expect(app).toMatch(/onboardingComplete === true &&\n\s+profile\.usernameSet !== false &&\n\s+showProCard\(\{ due: proDueNow, asked: proAskedNow, isActive, baselineShowing: !baselineDone \}\)/);
+    // 1.4.0: the waitlist says nothing is sold, so it never shows while the paywall is on.
+    expect(app).toMatch(/onboardingComplete === true &&\n\s+profile\.usernameSet !== false &&\n\s+!billing\.paywallOn &&\n\s+showProCard\(\{ due: proDueNow, asked: proAskedNow, isActive, baselineShowing: !baselineDone \}\)/);
     const settings = src("./screens/BlockRegistry.tsx");
     const row = settings.indexOf("<ProWaitlistRow");
+    expect(settings).toContain("{!billing.paywallOn && <ProWaitlistRow userId={userId} />}");
     expect(row).toBeGreaterThan(settings.indexOf("<CompanionSettings"));
     expect(row).toBeLessThan(settings.indexOf("<DeleteAccountButton"));
+  });
+
+  it("says Pro isn't available yet, in every voice, and never that it isn't built (1.4.0 ships it, switched off)", () => {
+    for (const theme of ["operator", "notebook", "bento", "botanical"] as const) {
+      expect(COPY_TABLE[theme]["pro.title"], theme).toBe("Lock-In Pro isn't available yet");
+      const all = Object.entries(COPY_TABLE[theme])
+        .filter(([k]) => k.startsWith("pro."))
+        .map(([, v]) => String(v).toLowerCase())
+        .join(" ");
+      expect(all, theme).not.toMatch(/\bbuilt\b|not deployed yet/);
+    }
   });
 
   it("goes through awaitWriteOrQueue to users/$uid/proInterest and keeps a local copy", () => {
@@ -55,7 +68,7 @@ describe("Pro waitlist (1.3.1 item 8)", () => {
     for (const theme of ["operator", "notebook", "bento", "botanical"] as const) {
       for (const k of keys) expect(COPY_TABLE[theme][k], `${theme} ${k}`).toBeTruthy();
       const body = String(COPY_TABLE[theme]["pro.body"]).toLowerCase();
-      for (const free of ["free", "blocking", "bail out", "history"]) expect(body, `${theme}: ${free}`).toContain(free);
+      for (const free of ["free", "blocking", "breaks", "history"]) expect(body, `${theme}: ${free}`).toContain(free);
       const all = keys.map((k) => String(COPY_TABLE[theme][k]).toLowerCase()).join(" ");
       for (const banned of ["checkout", "buy", "subscribe", "upgrade", "can't turn it off", "no override", "no off switch"]) {
         expect(all, `${theme}: ${banned}`).not.toContain(banned);

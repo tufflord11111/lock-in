@@ -1,5 +1,55 @@
 # Changelog
 
+## [1.4.1]
+
+1.4.0 was never released: its package was replaced before publishing, so this is the first release with these changes.
+
+Lock-In works with your phone: a session on one device locks your other devices when they're online, and your week, streak, weekly goal and Pack are the same on every device. Also Lock-In Pro (switched off for now) and Sign in with Google.
+
+With your phone and your other devices:
+- A session started on your phone or another PC locks this PC until its real end, even an all-night one (10:30 pm to 7 am), and across a restart. The 240-minute limit now applies only to sessions started on this PC. A countdown of 100 minutes or more shows hours.
+- Your week, streak and history count sessions from every device. A schedule's session locks but doesn't add to the week, the goal or the streak; it gets its own line ("Night lock kept: 6 of 7 nights"). A streak day needs a completed session.
+- Each session counts to the nearest minute, as on the phone: 9:57 is 10 minutes, and under a full minute is 0. Lock-In also records how long this PC was really locked in each session (awake time only), so your devices can show which of them locked.
+- The plan page shows your phone's schedules (name, days and times), read-only, with "Edit on your phone".
+- Weekly goal: None, 3, 5 or 7 sessions, shared with your phone, with "This week: 3 of 5 sessions" on the dashboard. A higher goal counts straight away; a lower one, or None, starts next Monday ("Goal 5 · drops to 3 from Mon").
+- The Pack: a weekly board of you and the friends who share, behind a "Share my minutes" switch (off unless you turn it on). A friend's accept shows at once, and Remove friend takes you off each other's lists. Each device shows its own presence, so after a reconnect mid-session this PC shows locked in again.
+- The parrot is called L.White, and its on/off switch is shared with your phone.
+- This PC is listed as "Windows Desktop" among your devices, not "Web Browser".
+- Every "Bail out" on screen now says "Take a break" ("Taking a break · 4:12 left", "You've used today's break."). How it works is unchanged: one a day, it takes five minutes, and it voids the session.
+
+Lock-In Pro (only once the paywall is switched on):
+- Starting a new session needs Pro, and so does this PC following another device's session, as on the phone. Pressing Start without it shows the Pro screen: a free week, then S$44.98 a year (or S$7.98 a month, no free week). "Start free week in browser" opens Stripe in your default browser, never inside Lock-In, and Lock-In unlocks by itself a few seconds after you finish there. An account that has already had its free week isn't offered another.
+- The free week comes with a reminder in Lock-In at least 3 working days before you're charged.
+- Already paying on your phone? Sign in with the same account and the PC is covered; nothing to buy twice.
+- Without Pro, a session that's already running always finishes, and emergency disarm, taking a break, your history, sign-out and deleting your account always work. Only new sessions wait for Pro.
+- If Lock-In can't check your subscription, it doesn't start a new session and offers Retry. It never stops one that's running. Offline, it goes by what the server last said for your account.
+- Settings → Subscription shows your plan, its status (free week, active, payment problem, won't renew, expired), when it renews or the free week ends, and whether it's through Google Play or Stripe. "Manage subscription" opens Stripe's page in your browser; a Google Play subscription is managed in the Play Store on your phone.
+- With the paywall switched off (the default): no Pro screen and no Subscription section, every session is free, sessions from your other devices lock this PC as above, and the Pro card says Lock-In Pro isn't available yet.
+
+Accounts:
+- Sign in with Google: "Continue with Google" opens Google in your default browser and comes back to Lock-In. If your email already has a Lock-In password, Lock-In asks for it once and adds Google to that account. Email and password sign-in is unchanged.
+- Settings has a Legal row with the Terms of Service and the Privacy Policy.
+- Delete account confirms your password, or your Google sign-in, first, then deletes your data and your account in one go, so a cancelled prompt deletes nothing. It says what is removed, that payment records are kept for up to 7 years after your last payment, and that deleting doesn't cancel a Google Play or Stripe subscription.
+
+Web Guard is unchanged (1.3.3).
+
+## [1.3.3] — 2026-12-09
+
+Start a session on your phone and your PC locks too, when it's online. Needs the Lock-In Android app 0.5 or later.
+
+- A session started on another device on your account (the Android app, another PC) now locks this PC too, while Lock-In is running here and online: the apps you've approved on this PC, and in Web Guard your phone's blocked sites plus this PC's own list. The countdown shows it ("started on your other device. it ends here at the same time."). 1.3.2 refused such a session and only Web Guard blocked its sites.
+- Browsers without Web Guard close for a session from another device too. Since nobody chose that on this PC, Lock-In first shows "closing browsers in 30s", naming them, with "close now"; then the usual 10-second warning per browser follows. With no sites on this PC's list, or no browser check, the session blocks apps only.
+- Starting a session here while one from another device is running joins it instead of replacing it: the same end time, and this PC's blocked sites are added to it (nothing is taken out).
+- This PC locks for at most 240 minutes, as before. For a longer session from another device the dashboard says when the laptop lock ends and when the session itself does, and that session doesn't lock this PC again.
+- One Bail out per account per day, counted on every device. A Bail out on another device shows here with its countdown ("Bailing out from your phone · 4:12 left"), says today's Bail out is used, and ends the session here at the same time; until then the session stays enforced. A Bail out only reaches the other devices when the session has more than five minutes left; otherwise it stays on the device that bailed and the session ends at its time.
+- Session start and end times use the server's clock, so a PC clock set wrong doesn't end a session early or late, here or in Web Guard.
+- An emergency disarm stays on this PC: it doesn't end another device's session, and while it holds, sessions from your other devices don't lock this PC (the dashboard says so; starting a session here joins the running one). When the disarm switches off a session this PC started, Lock-In marks it as disarmed, so the Android app following it keeps its own lock to its end and says "Your PC stopped locking early".
+- Session history records which kind of device it came from, and a session followed from another device is recorded once, by the device that started it.
+- Fixed: once a day Lock-In cleared every device's minutes-today count on the account, which also removed the phone's entry. Each device now resets only its own.
+- Web Guard 1.3.3: Google sign-in works while YouTube is blocked. One step of Google's sign-in passes through accounts.youtube.com/accounts/, and the YouTube block caught it. That step is let through; YouTube itself, its other pages and its mirrors stay blocked. If you block accounts.youtube.com yourself, nothing is let through.
+- Web Guard 1.3.3 downloads less: it listens only to the parts of your account it blocks from (the session, its block lists, manual lock and emergency unlock), not the whole account.
+- Event log: a session from another device starting to close browsers is now recorded. The app's own console names another device by its kind (phone, desktop, web or unknown), never its id.
+
 ## [1.3.2] — 2026-12-05
 
 - Web Guard 1.3.2: its background console no longer prints your account id with each keep-alive.

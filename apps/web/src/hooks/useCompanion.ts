@@ -34,7 +34,7 @@ export function readCompanionSettings(raw: unknown): Settings {
 export function writeCompanionSettings(uid: string, patch: Partial<Settings>) {
   return guardWrite(
     update(ref(db, `users/${uid}/config/companion`), { ...patch, v: 1 }),
-    "Couldn't save your parrot settings. The old ones still apply.",
+    "Couldn't save L.White's settings. The old ones still apply.",
   );
 }
 

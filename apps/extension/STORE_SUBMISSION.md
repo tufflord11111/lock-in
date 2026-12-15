@@ -1,4 +1,4 @@
-# Chrome Web Store submission — Lock-In Web Guard 1.3.2
+# Chrome Web Store submission — Lock-In Web Guard 1.3.3
 
 Everything the developer dashboard asks for on this update, in one place.
 Paste each block into the matching field.
@@ -8,9 +8,9 @@ Paste each block into the matching field.
 | | |
 |---|---|
 | Item | Lock-In Web Guard (`pcmcaccnegefcjhdabjjfhaakjfeocea`) |
-| Version | 1.3.2 |
-| Zip | `apps/extension/lock-in-extension-v1.3.2.zip` (built from `dist/`, not committed — `*.zip` is git-ignored) |
-| SHA256 | `4bdff1abd157843b3bea250cfc85750d9e41b05e275ac12095cacbb2ca77198b`, 85,278 bytes, 16 entries (built 2026-12-05 from aa4cc27; 1.3.1's was `160b7882…becba`, 85,363 bytes) |
+| Version | 1.3.3 |
+| Zip | `apps/extension/lock-in-extension-v1.3.3.zip` (built from `dist/`, not committed — `*.zip` is git-ignored) |
+| SHA256 | not built yet: fill in when the 1.3.3 zip is built (1.3.2's was `4bdff1ab…7198b`, 85,278 bytes, 16 entries) |
 | Permissions | `storage`, `webNavigation`, `alarms`, `declarativeNetRequestWithHostAccess` |
 | Host permissions | `<all_urls>` |
 
@@ -89,6 +89,16 @@ For the reviewer's "what's new", and for your own record:
   - **Console:** the background console no longer prints the account id.
 
   No new permission, nothing new sent.
+
+- **1.3.3** — the extension listens only to the parts of the account it blocks from
+  (session state, the session flag, the block lists, manual lock and emergency
+  unlock) instead of the whole account, so it downloads less. Session times are
+  server time and are read with Firebase's estimate of this PC's clock offset, so a
+  PC clock set wrong neither ends a session's blocking early nor holds it late. A
+  session started on the Lock-In Android app blocks the same way as one started on
+  the desktop. Signing in to Google works while YouTube is blocked: the one step
+  of Google's sign-in on `accounts.youtube.com/accounts/` is let through, and
+  YouTube itself stays blocked. No new permission, nothing new sent.
 
 **Review:** a new permission plus `web_accessible_resources` means a full review.
 Plan on days. `declarativeNetRequestWithHostAccess` adds no install warning of

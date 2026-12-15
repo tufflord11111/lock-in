@@ -50,16 +50,23 @@ test("every input Web Guard decides from changes the key", () => {
 
 test("the handler acts on a snapshot only when the key changed, and forgets it on detach", () => {
   const bg = readFileSync(new URL("./background.js", import.meta.url), "utf8");
-  const handler = bg.slice(bg.indexOf("userUnsub = onValue(userRef"), bg.indexOf("async function handleMissingProfile"));
+  // desktop-sync: the handler is onUserData, fed by one listener per path
+  // Web Guard reads (userPaths.js) instead of one on the whole users/{uid}.
+  const handler = bg.slice(bg.indexOf("function onUserData("), bg.indexOf("async function handleMissingProfile"));
   // Before anything is written, logged, applied or beaten.
   const skip = handler.indexOf("if (inputs === lastInputs) return;");
   assert.ok(skip > 0, "early return on an unchanged key");
   for (const later of ["persistGuardState()", "applyRules()", "console.log(", "updateBadge()", "beatShortly()"]) {
     assert.ok(handler.indexOf(later) > skip, `${later} after the check`);
   }
+  // The key is taken on the session times in this PC's clock (serverClock.js),
+  // so a new server offset counts as a change.
+  const local = handler.indexOf("withLocalSessionTimes(data, serverOffsetMs)");
+  assert.ok(local > 0 && local < handler.indexOf("guardInputsKey(data)"), "key after the time conversion");
   const detach = bg.slice(bg.indexOf("function detachFirebase()"), bg.indexOf("function stopLockInSession()"));
   assert.match(detach, /lastInputs = null;/);
-  // One listener on users/{uid}: attached in one place, after the old one is removed.
-  assert.equal(bg.match(/onValue\(userRef/g).length, 1);
-  assert.ok(bg.indexOf("detachFirebase();", bg.indexOf("function startLockInSession")) < bg.indexOf("userUnsub = onValue(userRef"));
+  // The users/{uid} listeners: attached in one place, after the old ones are removed.
+  assert.equal(bg.match(/createUserSnapshot\(/g).length, 1);
+  assert.equal(bg.match(/USER_PATHS\.map\(/g).length, 1);
+  assert.ok(bg.indexOf("detachFirebase();", bg.indexOf("function startLockInSession")) < bg.indexOf("createUserSnapshot("));
 });

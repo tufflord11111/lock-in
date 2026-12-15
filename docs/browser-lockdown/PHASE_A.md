@@ -311,7 +311,7 @@ decide whether it's viable. Add the Microsoft-account profile to step 5.
 9. A blocked-apps-only or apps-only session: no browser touched.
 10. Session ends: lockdown stops, nothing else closed. MSIX: repeat 2–6.
 
-## 9. Decisions for Cayden
+## 9. Decisions for the owner
 
 1. **When is lockdown offered?** The gate only appears when Web Guard is quiet. With
    it healthy in Chrome and Firefox open, nothing asks. Recommendation: also offer it

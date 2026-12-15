@@ -14,6 +14,10 @@ use std::collections::HashSet;
 
 /// The longest session the app offers is 90 minutes; this leaves headroom.
 pub(crate) const MAX_SESSION_MINUTES: u64 = 240;
+/// Another device's session, followed here, locks this PC to its own end: a
+/// night lock runs all night. The most the rules take (sessionState.lengthMs,
+/// 24 h 15 min). Its record is never this PC's to write to history.
+pub(crate) const MAX_FOLLOWED_MINUTES: u64 = 24 * 60 + 15;
 const MIN_MS: u64 = 60_000;
 /// The UI countdown reads its own clock and rounds, so it can reach zero a
 /// moment before Rust's deadline. A stop this close to the end is the end.
@@ -24,9 +28,13 @@ const FUTURE_SLACK_MS: u64 = 5 * MIN_MS;
 const MAX_OBJECTIVE_CHARS: usize = 500;
 
 /// What a refused stop, clear or re-arm says. The UI shows it as is.
-pub(crate) const SESSION_RUNNING: &str = "A session is running. Use Bail out to end it early.";
+pub(crate) const SESSION_RUNNING: &str = "A session is running. Take a break to end it early.";
 pub(crate) const OTHER_ACCOUNT: &str =
     "Ignored a block list from a different account than the one running this session.";
+
+fn max_minutes(follower: bool) -> u64 {
+    if follower { MAX_FOLLOWED_MINUTES } else { MAX_SESSION_MINUTES }
+}
 
 fn sanitized(list: &[String]) -> HashSet<String> {
     list.iter().filter_map(|s| sanitize_block_entry(s)).collect()
@@ -239,7 +247,7 @@ pub(crate) fn local_arm(p: &LockProfile, now: u64) -> Result<(), String> {
         return Ok(());
     }
     if p.bailout_deadline.is_some_and(|d| d > now) {
-        return Err("Refused to arm: a bail-out is burning".to_string());
+        return Err("Refused to arm: a break is running".to_string());
     }
     if p.session_end_time.map_or(true, |end| end > now) {
         return Err(SESSION_RUNNING.to_string());
@@ -249,10 +257,10 @@ pub(crate) fn local_arm(p: &LockProfile, now: u64) -> Result<(), String> {
 
 /// The deadline a session armed now gets: the webview's end time, never later
 /// than now plus the planned duration, which must be given and be at most
-/// MAX_SESSION_MINUTES.
-pub(crate) fn session_end(now: u64, end_time: Option<u64>, planned_minutes: Option<u64>) -> Result<u64, String> {
+/// MAX_SESSION_MINUTES, or MAX_FOLLOWED_MINUTES for another device's session.
+pub(crate) fn session_end(now: u64, end_time: Option<u64>, planned_minutes: Option<u64>, follower: bool) -> Result<u64, String> {
     let planned = match planned_minutes {
-        Some(m) if (1..=MAX_SESSION_MINUTES).contains(&m) => m,
+        Some(m) if (1..=max_minutes(follower)).contains(&m) => m,
         Some(m) => return Err(format!("Refused to arm: a {}-minute session is not allowed", m)),
         None => return Err("Refused to arm: the session has no planned duration".to_string()),
     };
@@ -323,9 +331,22 @@ pub fn scrub_webview2_env() {
     }
 }
 
+/// The last part of a session in which no break is taken (1.4, as Android
+/// 0.6): a fuse lit there couldn't burn down before the session's own end, so
+/// it could only spend today's break for nothing. "Ride it out" instead.
+pub(crate) const RIDE_OUT_MS: u64 = 5 * 60 * 1000;
+
 /// arm_bailout's rule, for a given local calendar day, UTC offset (minutes)
-/// and fuse length.
-pub(crate) fn arm_bailout_at(p: &mut LockProfile, now: u64, today: &str, offset_min: i32, fuse_ms: u64) -> BailoutResult {
+/// and fuse length. ride_out_ms: the ride-it-out stretch (RIDE_OUT_MS), or 0
+/// for the rule before 1.4 (the redesign's flag off).
+pub(crate) fn arm_bailout_at(
+    p: &mut LockProfile,
+    now: u64,
+    today: &str,
+    offset_min: i32,
+    fuse_ms: u64,
+    ride_out_ms: u64,
+) -> BailoutResult {
     // A fuse already burning is reported, never restarted: restarting it would
     // be a way to extend the session, which is the opposite of the point.
     if let Some(deadline) = p.bailout_deadline {
@@ -341,6 +362,20 @@ pub(crate) fn arm_bailout_at(p: &mut LockProfile, now: u64, today: &str, offset_
     if !p.focus_active {
         return BailoutResult { armed: false, deadline: None, refused: Some("no-session".to_string()), remaining_ms: None };
     }
+    // Ride it out: the session ends within max(fuse, ride-out). Checked before
+    // today's allowance, so the screen says why; nothing changes, nothing is spent.
+    if ride_out_ms > 0 {
+        if let Some(end) = p.session_end_time {
+            if end <= now.saturating_add(fuse_ms.max(ride_out_ms)) {
+                return BailoutResult {
+                    armed: false,
+                    deadline: None,
+                    refused: Some("too-late".to_string()),
+                    remaining_ms: None,
+                };
+            }
+        }
+    }
     // Still that day in the zone it was used in: a time zone moved across
     // midnight is not a new day.
     let same_day_there = match (&p.bailout_used_date, p.bailout_used_offset_min) {
@@ -355,6 +390,16 @@ pub(crate) fn arm_bailout_at(p: &mut LockProfile, now: u64, today: &str, offset_
     p.bailout_used_date = Some(today.to_string());
     p.bailout_used_offset_min = Some(offset_min);
     BailoutResult { armed: true, deadline: Some(deadline), refused: None, remaining_ms: Some(fuse_ms) }
+}
+
+/// A session id from the webview (sessionState.id), kept only if it is one the
+/// rules would take back (a string of at most 64) and safe to log: letters,
+/// digits, '-' and '_'. Anything else is dropped, never altered.
+pub(crate) fn sanitize_session_id(id: &str) -> Option<String> {
+    let ok = !id.is_empty()
+        && id.len() <= 64
+        && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    ok.then(|| id.to_string())
 }
 
 /// A session this PC started, as Firebase still has it.
@@ -401,7 +446,7 @@ fn record_ok(r: &SessionRecord, now: u64) -> bool {
         .map_or(true, |u| !u.is_empty() && u.len() <= 128 && u.chars().all(|c| c.is_ascii_alphanumeric()));
     status_ok
         && uid_ok
-        && r.minutes <= MAX_SESSION_MINUTES
+        && r.minutes <= max_minutes(r.follower)
         && (r.status != "bailed-out" || r.minutes == 0)
         && r.ended_at <= now + FUTURE_SLACK_MS
 }
@@ -412,7 +457,7 @@ fn session_ok(p: &LockProfile, now: u64) -> bool {
         return false;
     };
     end > start
-        && end - start <= MAX_SESSION_MINUTES * MIN_MS
+        && end - start <= max_minutes(p.session_follower) * MIN_MS
         && start <= now + FUTURE_SLACK_MS
 }
 

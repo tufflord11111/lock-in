@@ -9,7 +9,7 @@ import {
 } from "../proWaitlist";
 
 /**
- * "Lock-In Pro is not built yet": a waitlist, nothing more. No price, no
+ * "Lock-In Pro isn't available yet": a waitlist, nothing more. No price, no
  * checkout. Everything free today stays free (the body says what). Shown once
  * per machine after the first completed session, and from Settings.
  */

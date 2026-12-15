@@ -85,3 +85,36 @@ describe("the loading screen under the 1.3.1 CSP", () => {
     expect(tauriCsp).not.toContain("unsafe-eval");
   });
 });
+
+// 1.4.0: the billing callables (createCheckoutSession, createPortalSession) run
+// in asia-southeast1. Both CSPs allow that one host, and no other Functions host.
+describe("Lock-In Pro's callables", () => {
+  const FUNCTIONS = "https://asia-southeast1-synchrofocus-ac0f2.cloudfunctions.net";
+  const tauriConnect: string[] = (
+    /connect-src ([^;]*)/.exec(
+      JSON.parse(readFileSync(new URL("../../desktop/src-tauri/tauri.conf.json", import.meta.url), "utf8")).app.security.csp
+    )![1]
+  ).split(/\s+/);
+  it("allows the Functions region host in both CSPs' connect-src, and only there", () => {
+    expect(directives.get("connect-src")).toContain(FUNCTIONS);
+    expect(tauriConnect).toContain(FUNCTIONS);
+    for (const [name, values] of directives) {
+      if (name !== "connect-src") expect(values).not.toContain(FUNCTIONS);
+    }
+    expect([...directives.get("connect-src")!, ...tauriConnect].filter((s) => s.includes("cloudfunctions"))).toEqual([FUNCTIONS, FUNCTIONS]);
+  });
+});
+
+// 1.4.0: Sign in with Google exchanges the code at Google's token endpoint from
+// the webview. Google's consent page itself never loads in the webview.
+describe("Sign in with Google", () => {
+  const tauriCsp: string = JSON.parse(
+    readFileSync(new URL("../../desktop/src-tauri/tauri.conf.json", import.meta.url), "utf8")
+  ).app.security.csp;
+  it("connect-src allows the token endpoint; nothing allows accounts.google.com", () => {
+    expect(directives.get("connect-src")).toContain("https://oauth2.googleapis.com");
+    expect(tauriCsp).toMatch(/connect-src [^;]*https:\/\/oauth2\.googleapis\.com/);
+    expect(csp).not.toContain("accounts.google.com");
+    expect(tauriCsp).not.toContain("accounts.google.com");
+  });
+});

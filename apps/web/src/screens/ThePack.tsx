@@ -1,49 +1,84 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { Sticker } from "../theme/stickers";
 import { db } from "@lock-in/firebase";
-import { ref, onValue, get, child } from "firebase/database";
+import { ref, onValue, get } from "firebase/database";
 import { useFriends, FriendAddError } from "../hooks/useFriends";
 import { useCopy } from "../theme/copy";
 import { reportWriteFailure } from "../writeFailures";
 import { PACK_TEXT, inviteText } from "../hooks/b2";
+import { toLocalTime } from "../hooks/sync";
+import { listenAgain } from "../hooks/listenAgain";
+import { useAccountLog } from "../hooks/useAccountLog";
+import { shareWeek, useSharing } from "../hooks/usePackSync";
+import {
+  PACK_COPY,
+  friendKeys,
+  lockedSince,
+  packBoard,
+  packMinutes,
+  packTime,
+  presenceStatus,
+  sharedMinutes,
+  weekKey,
+} from "../hooks/pack";
+import { isConnected, serverNow, serverOffset } from "../serverTime";
 
 interface FriendStatus {
   id: string;
   name: string;
   /** "waiting": you added them, they have not added you, so their status is theirs to share (B2). */
   status: "online" | "offline" | "locked-in" | "waiting";
-  lastChanged: number;
+  /** When their session started, while they're locked in (server time). */
+  since: number | null;
+  /** Their minutes this week; null when they don't share them. */
+  minutes: number | null;
 }
 
-interface LeaderboardEntry {
-  rank: number;
+/** A friend as the database says: three nodes, none of them trusted to be there. */
+interface Person {
+  id: string;
   name: string;
-  hours: number;
+  presence: unknown;
+  pack: unknown;
+  waiting: boolean;
 }
+
+/** onValue on a friend's node, taken up again after a refusal (listenAgain.ts). */
+const listenFriend = (path: string, onNode: (v: unknown) => void, onRefused: () => void) =>
+  listenAgain(
+    (node, refused) => onValue(ref(db, path), (s) => node(s.val()), refused),
+    onNode,
+    onRefused,
+    () => document.hidden
+  );
 
 interface ThePackProps {
   userId: string;
+  /** Harness only: a Pack to show instead of Firebase's. */
+  fixture?: { history: unknown; schedules: unknown; sharing: boolean; people: Person[]; removing?: { id: string; name: string } };
 }
 
-export function ThePack({ userId }: ThePackProps) {
-  const [friends, setFriends] = useState<FriendStatus[]>([]);
+export function ThePack({ userId, fixture }: ThePackProps) {
+  const [people, setPeople] = useState<Person[]>(() => fixture?.people ?? []);
+  const log = useAccountLog(userId, fixture);
+  const shared = useSharing(userId);
+  const sharing = fixture ? fixture.sharing : shared;
   const [copied, setCopied] = useState(false);
   const [inviteUsername, setInviteUsername] = useState("");
   const inviteInputRef = useRef<HTMLInputElement | null>(null);
   const [visibleFriends, setVisibleFriends] = useState(10);
-  const [visibleLeaderboard, setVisibleLeaderboard] = useState(10);
-  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
-  const [leaderboardFailed, setLeaderboardFailed] = useState(false);
-  const [isLoadingLeaderboard, setIsLoadingLeaderboard] = useState(false);
+  const [visibleBoard, setVisibleBoard] = useState(10);
   const [isAdding, setIsAdding] = useState(false);
   const [addSuccess, setAddSuccess] = useState(false);
 
-  const { addFriend, addBack, dismissRequest } = useFriends(userId);
+  const { addFriend, addBack, dismissRequest, removeFriend } = useFriends(userId);
   const t = useCopy();
   // People who added you and wait for you to add back: { uid, name }.
   const [requests, setRequests] = useState<{ id: string; name: string }[]>([]);
   const [friendIds, setFriendIds] = useState<Set<string>>(new Set());
   const [myHandle, setMyHandle] = useState<string | null>(null);
+  /** Per friend: ask for their nodes again now, if they were refused. */
+  const askAgain = useRef(new Map<string, () => void>());
 
   useEffect(() => {
     get(ref(db, `users/${userId}/config/username`))
@@ -62,6 +97,8 @@ export function ThePack({ userId }: ThePackProps) {
       ref(db, `friendRequests/${userId}`),
       (snap) => {
         ids = Object.keys((snap.val() ?? {}) as Record<string, unknown>);
+        // From someone you added: they've just added you back.
+        for (const id of ids) askAgain.current.get(id)?.();
         for (const [id, offName] of offNames) {
           if (!ids.includes(id)) {
             offName();
@@ -93,6 +130,7 @@ export function ThePack({ userId }: ThePackProps) {
   }, [userId]);
 
   useEffect(() => {
+    if (fixture) return;
     const friendsRef = ref(db, `users/${userId}/friends`);
 
     // One presence listener and one public-name listener per friend, kept in a
@@ -101,66 +139,80 @@ export function ThePack({ userId }: ThePackProps) {
     // every presence change — and never unsubscribed, so listeners piled up
     // for as long as the app ran.
     const perFriend = new Map<string, () => void>();
-    const presence: Record<string, { state?: string; lastChanged?: number } | null> = {};
+    const presence: Record<string, unknown> = {};
+    const packs: Record<string, unknown> = {};
     const names: Record<string, string | undefined> = {};
     // Presence refused: they haven't added you back (B2).
     const waiting: Record<string, boolean> = {};
 
     const publish = () =>
-      setFriends(
-        Array.from(perFriend.keys()).map((fId) => ({
-          id: fId,
-          name: names[fId] || fId,
-          status: waiting[fId] ? "waiting" : ((presence[fId]?.state as FriendStatus["status"]) || "offline"),
-          lastChanged: presence[fId]?.lastChanged || 0,
+      setPeople(
+        Array.from(perFriend.keys()).map((id) => ({
+          id,
+          name: names[id] || "",
+          presence: presence[id],
+          pack: packs[id],
+          waiting: waiting[id] === true,
         }))
       );
 
     const unsubscribe = onValue(friendsRef, (snapshot) => {
-      // Canonical shape (useFriends): friends/{uid} = true — the uid is the
-      // KEY. Tolerates a legacy {pushKey: "uid"} entry: a string value is a uid.
-      const friendIdsObj = (snapshot.val() || {}) as Record<string, unknown>;
-      const friendIds = new Set(
-        Object.entries(friendIdsObj)
-          .map(([key, value]) => (typeof value === "string" ? value : key))
-          .filter((id) => typeof id === "string" && id.length > 0)
-      );
-      setFriendIds(new Set(friendIds));
+      const ids = new Set(Object.keys(friendKeys(snapshot.val())));
+      setFriendIds(ids);
 
-      for (const [fId, off] of perFriend) {
-        if (!friendIds.has(fId)) {
+      for (const [id, off] of perFriend) {
+        if (!ids.has(id)) {
           off();
-          perFriend.delete(fId);
-          delete presence[fId];
-          delete names[fId];
-          delete waiting[fId];
+          perFriend.delete(id);
         }
       }
 
-      for (const fId of friendIds) {
-        if (perFriend.has(fId)) continue;
-        // public/userName is the ONLY field of another user's readable by a
-        // friend. config is owner-only — it carries their email.
-        const offPresence = onValue(
-          ref(db, `users/${fId}/presence`),
-          (pSnap) => {
-            waiting[fId] = false;
-            presence[fId] = pSnap.val();
-            publish();
-          },
-          () => {
-            // Refused: only people they've added see their status.
-            waiting[fId] = true;
-            publish();
-          }
-        );
-        const offName = onValue(ref(db, `users/${fId}/public`), (pubSnap) => {
-          names[fId] = pubSnap.val()?.userName;
+      for (const id of ids) {
+        if (perFriend.has(id)) continue;
+        // Friends read public, presence and pack, and nothing else of each
+        // other's. config is owner-only: it carries their email.
+        const theirs = [
+          listenFriend(
+            `users/${id}/presence`,
+            (v) => {
+              waiting[id] = false;
+              presence[id] = v;
+              publish();
+            },
+            () => {
+              if (waiting[id]) return; // refused again: nothing new
+              // Refused: only people they've added see their status.
+              waiting[id] = true;
+              presence[id] = null;
+              publish();
+            }
+          ),
+          listenFriend(
+            `users/${id}/pack`,
+            (v) => {
+              packs[id] = v;
+              publish();
+            },
+            () => {
+              if (packs[id] === null) return;
+              packs[id] = null;
+              publish();
+            }
+          ),
+        ];
+        const offName = onValue(ref(db, `users/${id}/public`), (s) => {
+          names[id] = s.val()?.userName;
           publish();
         });
-        perFriend.set(fId, () => {
-          offPresence();
+        askAgain.current.set(id, () => theirs.forEach((l) => l.again()));
+        perFriend.set(id, () => {
+          theirs.forEach((l) => l.stop());
           offName();
+          askAgain.current.delete(id);
+          delete presence[id];
+          delete packs[id];
+          delete names[id];
+          delete waiting[id];
         });
       }
 
@@ -173,63 +225,6 @@ export function ThePack({ userId }: ThePackProps) {
       perFriend.clear();
     };
   }, [userId]);
-
-  const fetchLeaderboard = async () => {
-    setIsLoadingLeaderboard(true);
-    setLeaderboardFailed(false);
-    try {
-      const snapshot = await get(child(ref(db), 'leaderboard/all_time'));
-      if (snapshot.exists()) {
-        const data = snapshot.val();
-        
-        // Convert to array of raw data objects
-        // ghost_operator_* are seeded demo rows, not people.
-        const rawData = Object.entries(data)
-          .filter(([key]) => !key.startsWith('ghost_operator_'))
-          .map(([key, value]) => {
-            if (typeof value === 'number') return { username: key, uptimeToday: value * 60 };
-            return value as any;
-          });
-
-        const formattedData = rawData.map(user => {
-          // 1. Safely extract and cast to Numbers, defaulting to 0 if missing/corrupted
-          const safeMinutes = Number(user.uptimeToday) || 0;
-          const safeStreak = Number(user.currentStreak) || 0;
-          
-          // 2. Perform math safely
-          const hours = safeMinutes / 60;
-          
-          return {
-            ...user,
-            uptimeToday: safeMinutes,
-            currentStreak: safeStreak,
-            displayUptime: hours.toFixed(1) // Now guaranteed to be a Number
-          };
-        });
-
-        const sorted = formattedData
-          .sort((a, b) => b.uptimeToday - a.uptimeToday)
-          .map((user, index) => ({
-            rank: index + 1,
-            name: user.username || (t("pack.unknown") ?? ""),
-            hours: Number(user.displayUptime)
-          }));
-          
-        setLeaderboard(sorted);
-      } else {
-        setLeaderboard([]);
-      }
-    } catch (err) {
-      console.error("Leaderboard fetch failed:", err);
-      setLeaderboardFailed(true);
-    } finally {
-      setIsLoadingLeaderboard(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchLeaderboard();
-  }, []);
 
   const handleAddFriend = async () => {
     if (!inviteUsername.trim() || isAdding) return;
@@ -266,27 +261,81 @@ export function ThePack({ userId }: ThePackProps) {
   };
 
   const handleShowMoreFriends = () => setVisibleFriends(prev => prev + 10);
-  const handleShowMoreLeaderboard = () => setVisibleLeaderboard(prev => prev + 10);
 
-  // Group and sort friends
-  const activeFriends = useMemo(() => 
-    friends.filter(f => f.status === "locked-in").sort((a, b) => b.lastChanged - a.lastChanged),
-    [friends]
+  // Every device of each friend's as one status, by the server's clock (pack.ts).
+  const friends = useMemo<FriendStatus[]>(
+    () =>
+      people.map((p) => ({
+        id: p.id,
+        name: p.name || (t("pack.unknown") ?? ""),
+        status: p.waiting ? "waiting" : presenceStatus(p.presence, Math.max(log.now, serverNow())),
+        since: lockedSince(p.presence, Math.max(log.now, serverNow())),
+        minutes: sharedMinutes(p.pack, weekKey(log.now)),
+      })),
+    [people, log.now, t]
   );
-  
-  const onlineFriends = useMemo(() => 
-    friends.filter(f => f.status === "online").sort((a, b) => b.lastChanged - a.lastChanged),
-    [friends]
-  );
+  const { activeFriends, onlineFriends, offlineFriends, waitingFriends } = useMemo(() => {
+    const of = (s: FriendStatus["status"]) =>
+      friends.filter((f) => f.status === s).sort((a, b) => a.name.localeCompare(b.name));
+    return {
+      // The newest session first.
+      activeFriends: of("locked-in").sort((a, b) => (b.since ?? 0) - (a.since ?? 0)),
+      onlineFriends: of("online"),
+      offlineFriends: of("offline"),
+      waitingFriends: of("waiting"),
+    };
+  }, [friends]);
+  const shownOffline = Math.max(0, visibleFriends - activeFriends.length - onlineFriends.length);
 
-  const offlineFriends = useMemo(() => 
-    friends.filter(f => f.status === "offline").sort((a, b) => b.lastChanged - a.lastChanged),
-    [friends]
-  );
-  
-  const waitingFriends = useMemo(() => friends.filter((f) => f.status === "waiting"), [friends]);
+  const board = useMemo(() => packBoard(packMinutes(log.entries, log.now), friends), [log, friends]);
+  const clock = (ms: number) =>
+    new Date(toLocalTime(ms, serverOffset())).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
-  const sortedFriends = useMemo(() => [...activeFriends, ...onlineFriends, ...offlineFriends], [activeFriends, onlineFriends, offlineFriends]);
+  const [switching, setSwitching] = useState(false);
+  const toggleShare = async () => {
+    if (sharing === null || switching) return;
+    // Never queued: a switched-off board must be off the server, not waiting in memory.
+    if (!isConnected()) {
+      reportWriteFailure(PACK_COPY.offline, undefined, "info");
+      return;
+    }
+    setSwitching(true);
+    try {
+      await shareWeek(userId, log, !sharing);
+    } catch (err) {
+      reportWriteFailure("Couldn't change that. Check your connection and try again.", err);
+    } finally {
+      setSwitching(false);
+    }
+  };
+
+  const [removing, setRemoving] = useState<{ id: string; name: string } | null>(() => fixture?.removing ?? null);
+  const [removeBusy, setRemoveBusy] = useState(false);
+  const confirmRemove = async () => {
+    if (!removing || removeBusy) return;
+    if (!isConnected()) {
+      reportWriteFailure(PACK_COPY.offline, undefined, "info");
+      return;
+    }
+    setRemoveBusy(true);
+    try {
+      await removeFriend(removing.id);
+      setRemoving(null);
+    } catch (err) {
+      reportWriteFailure("Couldn't remove them. Check your connection and try again.", err);
+    } finally {
+      setRemoveBusy(false);
+    }
+  };
+  const removeButton = (f: FriendStatus) => (
+    <button
+      onClick={() => setRemoving({ id: f.id, name: f.name })}
+      aria-label={`${PACK_COPY.remove} ${f.name}`}
+      className="text-[11px] font-bold text-ink-muted underline underline-offset-2 hover:text-danger"
+    >
+      {PACK_COPY.remove}
+    </button>
+  );
 
   // A request from someone already in your Pack has nothing left to ask.
   const openRequests = useMemo(() => requests.filter((r) => !friendIds.has(r.id)), [requests, friendIds]);
@@ -399,8 +448,14 @@ export function ThePack({ userId }: ThePackProps) {
                   </span>
                 </div>
                 
-                <div className="bg-highlight text-ink border-1 border-ink px-3 py-1.5 rounded-full font-bold text-[10px] label-sm">
-                  Locked In
+                <div className="flex items-center gap-3">
+                  {friend.since !== null && (
+                    <span className="text-[11px] font-bold text-ink-muted tabular-nums">{PACK_COPY.since(clock(friend.since))}</span>
+                  )}
+                  <div className="bg-highlight text-ink border-1 border-ink px-3 py-1.5 rounded-full font-bold text-[10px] label-sm">
+                    Locked In
+                  </div>
+                  {removeButton(friend)}
                 </div>
               </div>
             ))}
@@ -417,8 +472,9 @@ export function ThePack({ userId }: ThePackProps) {
                   </span>
                 </div>
                 
-                <div className="text-ink/40 font-bold text-[10px] label-sm">
-                  Online
+                <div className="flex items-center gap-3">
+                  <span className="text-ink-muted font-bold text-[10px] label-sm">Online</span>
+                  {removeButton(friend)}
                 </div>
               </div>
             ))}
@@ -430,10 +486,10 @@ export function ThePack({ userId }: ThePackProps) {
             <h2 className="text-xl font-bold text-ink">{t("pack.offline")}</h2>
           </div>
           <div className="flex flex-col gap-3">
-            {offlineFriends.slice(0, Math.max(0, visibleFriends - activeFriends.length - onlineFriends.length)).map((friend) => (
+            {offlineFriends.slice(0, shownOffline).map((friend) => (
               <div 
                 key={friend.id}
-                className="flex items-center justify-between py-3 px-4 rounded-lg bg-surface border-1 border-ink/30 shadow-none border-dashed opacity-50"
+                className="flex items-center justify-between py-3 px-4 rounded-lg bg-surface border-1 border-ink/30 shadow-none border-dashed"
               >
                 <div className="flex items-center gap-3">
                   <div className="w-2.5 h-2.5 bg-offline rounded-full border border-ink/20"></div>
@@ -442,8 +498,9 @@ export function ThePack({ userId }: ThePackProps) {
                   </span>
                 </div>
                 
-                <div className="text-ink/40 font-bold text-[10px] label-sm">
-                  Offline
+                <div className="flex items-center gap-3">
+                  <span className="text-ink-muted font-bold text-[10px] label-sm">Offline</span>
+                  {removeButton(friend)}
                 </div>
               </div>
             ))}
@@ -452,14 +509,17 @@ export function ThePack({ userId }: ThePackProps) {
             {waitingFriends.map((friend) => (
               <div
                 key={friend.id}
-                className="flex items-center justify-between py-3 px-4 rounded-lg bg-surface border-1 border-ink/30 shadow-none border-dashed opacity-70"
+                className="flex items-center justify-between py-3 px-4 rounded-lg bg-surface border-1 border-ink/30 shadow-none border-dashed"
               >
                 <span className="text-base font-bold text-ink/60 capitalize tracking-tight">{friend.name}</span>
-                <div className="text-ink/50 font-bold text-[10px]">{PACK_TEXT.waiting}</div>
+                <div className="flex items-center gap-3">
+                  <span className="text-ink-muted font-bold text-[10px]">{PACK_TEXT.waiting}</span>
+                  {removeButton(friend)}
+                </div>
               </div>
             ))}
 
-            {visibleFriends < sortedFriends.length && (
+            {shownOffline < offlineFriends.length && (
               <button 
                 onClick={handleShowMoreFriends}
                 className="w-full bg-surface border-1 border-ink text-ink font-bold py-3 mt-2 rounded-lg hover:bg-ground transition-all"
@@ -470,72 +530,103 @@ export function ThePack({ userId }: ThePackProps) {
           </div>
         </div>
 
-        {/* RIGHT COLUMN: THE ARENA */}
+        {/* RIGHT COLUMN: THIS WEEK'S BOARD */}
         <div className="flex-1 flex flex-col min-w-0 border-l-1 border-ink/10 pl-12">
-          <div className="relative isolate mb-6 flex items-center justify-between">
+          <div className="relative isolate mb-6">
             <Sticker slot="pack.leaderboard" />
             <h2 className="text-xl font-bold text-ink">{t("pack.leaderboard")}</h2>
-            <button 
-              onClick={fetchLeaderboard}
-              disabled={isLoadingLeaderboard}
-              className="bg-surface border-1 border-ink text-ink px-3 py-1 rounded-md font-black text-[10px] label-action-sm shadow-[shadow:var(--shadow-1)] active:translate-y-[2px] active:shadow-none transition-all disabled:opacity-50"
+          </div>
+
+          <div className="flex items-center justify-between gap-4 py-4 px-4 mb-6 rounded-lg bg-surface border-1 border-ink">
+            <div>
+              <p id="pack-share" className="text-sm font-black text-ink">{PACK_COPY.share}</p>
+              <p className="text-[11px] font-bold text-ink-muted mt-1 leading-snug">{PACK_COPY.shareNote}</p>
+            </div>
+            <button
+              onClick={() => void toggleShare()}
+              role="switch"
+              aria-checked={sharing === true}
+              aria-labelledby="pack-share"
+              disabled={sharing === null || switching}
+              className={`relative shrink-0 w-12 h-[26px] rounded-full border-2 border-ink transition-colors disabled:opacity-50 ${sharing ? "bg-highlight-2" : "bg-ink/15"}`}
             >
-              {isLoadingLeaderboard ? t("pack.syncing") : t("pack.refresh")}
+              {/* Each theme gives the track its own border width, so the knob is sized and placed from the inner edge: 2px clear all round. */}
+              <span
+                className="absolute rounded-full bg-ink transition-all"
+                style={{
+                  top: "50%",
+                  height: "calc(100% - 4px)",
+                  aspectRatio: "1",
+                  left: sharing ? "calc(100% - 2px)" : "2px",
+                  transform: sharing ? "translate(-100%, -50%)" : "translateY(-50%)",
+                }}
+              />
             </button>
           </div>
-          
-          <div className="flex flex-col gap-3">
-            {leaderboard.length === 0 && !isLoadingLeaderboard && (
-              <div className="py-20 flex flex-col items-center justify-center border-1 border-dashed border-ink/20 rounded-2xl bg-ground/50">
-                {/* A failed read says nothing about who's on the board. */}
-                <p className="text-sm font-bold text-ink/60 text-center">
-                  {leaderboardFailed
-                    ? "Couldn't load the board. Try refreshing."
-                    : "You're the first in The Pack. Invite a friend"}
-                </p>
-              </div>
-            )}
 
-            {leaderboard.slice(0, visibleLeaderboard).map((user) => (
-              <div 
-                key={user.rank}
-                className={`flex items-center justify-between py-3 px-4 rounded-lg ${
-                  user.rank === 1 
-                    ? "bg-highlight border-1 border-ink shadow-[shadow:var(--shadow-1)]" 
-                    : "bg-surface border-1 border-ink shadow-[shadow:var(--shadow-1)]"
-                }`}
-              >
-                <div className="flex items-center gap-4">
-                  <div className="w-6 text-left">
-                    <span className={`text-xl ${user.rank === 1 ? "font-black text-ink" : "font-bold text-ink"}`}>
-                      {user.rank}.
-                    </span>
+          {sharing === false && <p className="text-sm font-bold text-ink-muted">{PACK_COPY.shareOff}</p>}
+          {sharing && (
+            <div className="flex flex-col gap-3">
+              {board.slice(0, visibleBoard).map((p) => (
+                <div
+                  key={p.id}
+                  className={`flex items-center justify-between gap-4 py-3 px-4 rounded-lg border-1 border-ink shadow-[shadow:var(--shadow-1)] ${p.me ? "bg-highlight" : "bg-surface"}`}
+                >
+                  <div className="flex items-center gap-4 min-w-0">
+                    <span className="w-6 text-xl font-black text-ink tabular-nums">{p.rank}.</span>
+                    <span className="text-base font-bold text-ink tracking-tight truncate">{p.name}</span>
                   </div>
-                  <span className={`text-base capitalize tracking-tight ${user.rank === 1 ? "font-black text-ink" : "font-bold text-ink"}`}>
-                    {user.name}
-                  </span>
+                  <span className="text-lg font-black text-ink tabular-nums shrink-0">{packTime(p.minutes)}</span>
                 </div>
-                
-                <div className="flex flex-col items-end">
-                  <span className={`text-xl leading-none ${user.rank === 1 ? "font-black text-ink" : "font-bold text-ink"}`}>
-                    {user.hours} <span className="text-xs opacity-60 ml-0.5 font-bold">{t("pack.hours")}</span>
-                  </span>
-                </div>
-              </div>
-            ))}
-            
-            {visibleLeaderboard < leaderboard.length && (
-              <button 
-                onClick={handleShowMoreLeaderboard}
-                className="w-full bg-surface border-1 border-ink text-ink font-bold py-3 mt-2 rounded-lg hover:bg-ground transition-all"
-              >
-                SHOW MORE ↓
-              </button>
-            )}
-          </div>
+              ))}
+              {board.length === 1 && <p className="text-sm font-bold text-ink-muted">{PACK_COPY.alone}</p>}
+              {visibleBoard < board.length && (
+                <button
+                  onClick={() => setVisibleBoard((n) => n + 10)}
+                  className="w-full bg-surface border-1 border-ink text-ink font-bold py-3 mt-2 rounded-lg hover:bg-ground transition-all"
+                >
+                  SHOW MORE ↓
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
       </div>
+
+      {removing && (
+        <div
+          className="fixed inset-0 z-[100] bg-shadow-ink/40 flex items-center justify-center backdrop-blur-sm"
+          onKeyDown={(e) => e.key === "Escape" && !removeBusy && setRemoving(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="pack-remove"
+            className="bg-ground border-1 border-ink shadow-[shadow:var(--shadow-2)] p-8 max-w-sm w-full rounded-xl"
+          >
+            <h2 id="pack-remove" className="text-xl font-black text-ink mb-2 [overflow-wrap:anywhere]">{PACK_COPY.removeTitle(removing.name)}</h2>
+            <p className="text-sm font-bold text-ink-muted mb-6">{PACK_COPY.removeBody}</p>
+            <div className="flex gap-3">
+              <button
+                autoFocus
+                onClick={() => setRemoving(null)}
+                disabled={removeBusy}
+                className="flex-1 bg-surface border-1 border-ink text-ink py-3 rounded-lg font-black text-sm disabled:opacity-50"
+              >
+                {PACK_COPY.cancel}
+              </button>
+              <button
+                onClick={() => void confirmRemove()}
+                disabled={removeBusy}
+                className="flex-1 bg-danger border-1 border-danger-shadow text-surface-inverse py-3 rounded-lg font-black text-sm disabled:opacity-50"
+              >
+                {PACK_COPY.remove}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

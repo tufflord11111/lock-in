@@ -11,6 +11,8 @@ import {
   deleteUser,
 } from "firebase/auth";
 import type { User } from "firebase/auth";
+import { setClosing } from "./accountClosing";
+import { leavePresence } from "./usePresence";
 import { ref, update, get, child } from "firebase/database";
 
 /**
@@ -400,8 +402,10 @@ export function useAuth() {
   const logout = async () => {
     try {
       await forgetAccountLocally();
+      if (auth.currentUser) await leavePresence(auth.currentUser.uid);
       await signOut(auth);
     } catch (err) {
+      setClosing(null);
       console.error("[Auth] Logout failed:", err);
     }
   };

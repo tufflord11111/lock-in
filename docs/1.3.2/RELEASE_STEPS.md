@@ -2,11 +2,11 @@
 
 The exact order for shipping 1.3.2. Each step is marked:
 
-- **[CLAUDE CODE]**: Claude Code runs it. Anything that leaves this PC (push, tag, GitHub release) runs only after Tuff says go **for that step**.
-- **[TUFF]**: Tuff does it by hand: signing, store dashboards, anything with a password or account.
+- **[CLAUDE CODE]**: Claude Code runs it. Anything that leaves this PC (push, tag, GitHub release) runs only after the founder says go **for that step**.
+- **[FOUNDER]**: the founder does it by hand: signing, store dashboards, anything with a password or account.
 
 **Secrets:**
-- The updater signing password is typed only at a `Read-Host -AsSecureString` prompt in Tuff's own PowerShell window. It never goes on a command line, in chat, in a file or in a log.
+- The updater signing password is typed only at a `Read-Host -AsSecureString` prompt in the founder's own PowerShell window. It never goes on a command line, in chat, in a file or in a log.
 - The key is read from its file into an environment variable, and both are removed right after the build.
 - Nobody pastes a secret into Claude Code.
 
@@ -121,14 +121,14 @@ $z.Entries.Count; $z.Dispose()
 - Put the SHA256 and size in `STORE_SUBMISSION.md` and commit.
 - Then run `RELEASE_CHECKLIST.md` section 2's secrets grep on `apps\extension\dist`. It must print nothing.
 
-**1.3 [TUFF] Upload** in the Chrome Web Store developer dashboard: Lock-In Web Guard, `pcmcaccnegefcjhdabjjfhaakjfeocea`.
+**1.3 [FOUNDER] Upload** in the Chrome Web Store developer dashboard: Lock-In Web Guard, `pcmcaccnegefcjhdabjjfhaakjfeocea`.
 - Upload `lock-in-extension-v1.3.2.zip` from `C:\dev\parrot-builds\1.3.2\`.
 - Paste the "what's new" text and check the privacy fields from `STORE_SUBMISSION.md`. Data usage: only **Authentication information**.
 - Submit for review. Choose to publish by hand after review if the dashboard offers it, so the publish time is yours.
 
-**1.4 [TUFF] After review, publish.**
+**1.4 [FOUNDER] After review, publish.**
 
-**Smoke test, once it's live [TUFF], with [CLAUDE CODE] reading the logs:**
+**Smoke test, once it's live [FOUNDER], with [CLAUDE CODE] reading the logs:**
 1. In a clean Chrome profile with the test account (never the real one), install Web Guard from the Store. `chrome://extensions` shows **1.3.2** and id `pcmcaccnegefcjhdabjjfhaakjfeocea`.
 2. Sign in to the test account. Start a 25-minute session that blocks sites from the installed desktop (1.3.1 until step 2 ships).
    - `youtube.com` goes to the block page.
@@ -143,14 +143,14 @@ $z.Entries.Count; $z.Dispose()
 - If the dashboard offers a rollback to the previously published package, use it.
 - Otherwise ship the 1.3.1 code as **1.3.3**:
   - **[CLAUDE CODE]:** `git checkout v1.3.1 -- apps/extension`, set the version to 1.3.3 in `manifest.json` and `package.json`, build and zip as in 1.1–1.2. Commit it on a branch.
-  - **[TUFF]:** upload it and ask for an expedited review if offered.
+  - **[FOUNDER]:** upload it and ask for an expedited review if offered.
 - Desktop 1.3.1 and 1.3.2 both work with Web Guard 1.3.1, so this never forces a desktop change.
 
 ---
 
 ## 2. Desktop 1.3.2 → GitHub (NSIS + updater)
 
-**2.1 [TUFF] Build and sign the NSIS installer** in your own PowerShell window. Type the password at the prompt; nothing else sees it.
+**2.1 [FOUNDER] Build and sign the NSIS installer** in your own PowerShell window. Type the password at the prompt; nothing else sees it.
 
 ```powershell
 $B = 'C:\dev\parrot-builds\1.3.2'
@@ -195,7 +195,7 @@ if ($j.version -ne '1.3.2' -or $j.platforms.'windows-x86_64'.url -notmatch '/v1\
 
 - Also run `RELEASE_CHECKLIST.md` section 2 on the installer and `app.exe`: `Select-String … 'TAURI_SIGNING','KEY_PASSWORD'` must print nothing.
 
-**2.4 [TUFF] Final install test.**
+**2.4 [FOUNDER] Final install test.**
 - Install `Lock-In_1.3.2_x64-setup.exe` over the 1.3.1 direct install on the test laptop, using the test account.
 - The uninstall entry and `app.exe` show 1.3.2.
 - Then run TEST_PLAN's release-build steps.
@@ -215,11 +215,11 @@ if ($j.version -ne '1.3.2' -or $j.platforms.'windows-x86_64'.url -notmatch '/v1\
 4. **Unfixed weaknesses.**
    - Check every file under `docs/` and every `*.md` added or changed in these commits, plus code comments that point at them.
    - For each, say in one line whether it describes a weakness that is **not fixed yet**. Quote the heading only.
-   - `KNOWN_LIMITS.md` must not be pushed. Its text moves to Tuff's private project docs, and `docs/1.3.2/KNOWN_LIMITS.md` keeps only "kept privately". Do the same for anything else flagged.
-   - A file that was ever in these commits is in their history too. Deleting it at the tip doesn't keep it out of a push. **Stop** and let Tuff decide how history is rewritten (it's unpushed) before 2.5.
-5. **Report and stop.** Nothing goes to 2.5 until Tuff has read the report.
+   - `KNOWN_LIMITS.md` must not be pushed. Its text moves to the founder's private project docs, and `docs/1.3.2/KNOWN_LIMITS.md` keeps only "kept privately". Do the same for anything else flagged.
+   - A file that was ever in these commits is in their history too. Deleting it at the tip doesn't keep it out of a push. **Stop** and let the founder decide how history is rewritten (it's unpushed) before 2.5.
+5. **Report and stop.** Nothing goes to 2.5 until the founder has read the report.
 
-**2.5 [CLAUDE CODE, on Tuff's go] Push, tag, draft.** These are the first steps that leave this PC.
+**2.5 [CLAUDE CODE, on the founder's go] Push, tag, draft.** These are the first steps that leave this PC.
 
 ```powershell
 Set-Location C:\dev\lock-in-sec
@@ -233,13 +233,13 @@ gh release view v1.3.2 -R tufflord11111/lock-in --json isDraft,tagName,assets
 - The tag goes on the commit the installer was built from (0.1), not on a later commit that only changes docs.
 - Check every asset's GitHub digest and size against the local file.
 
-**2.6 [CLAUDE CODE, on Tuff's go] Publish.** Do this once Web Guard 1.3.2 is live, or submitted, if you've decided not to wait.
+**2.6 [CLAUDE CODE, on the founder's go] Publish.** Do this once Web Guard 1.3.2 is live, or submitted, if you've decided not to wait.
 
 ```powershell
 gh release edit v1.3.2 -R tufflord11111/lock-in --draft=false --latest
 ```
 
-- **[TUFF], at once:** point the website's "Download the installer (.exe)" link at `…/releases/latest/download/Lock-In_1.3.2_x64-setup.exe`, and update the version and size shown.
+- **[FOUNDER], at once:** point the website's "Download the installer (.exe)" link at `…/releases/latest/download/Lock-In_1.3.2_x64-setup.exe`, and update the version and size shown.
 - The 1.3.1 link 404s as soon as 1.3.2 is Latest, because `latest/download/` takes the file name.
 
 **Smoke test, once published [CLAUDE CODE]:**
@@ -254,14 +254,14 @@ gh release list -R tufflord11111/lock-in --limit 3
 ```
 
 - Both downloads return 200, both hashes match, and 1.3.2 is Latest.
-- **[TUFF]:** on a PC still on 1.3.1 (direct install), open Lock-In. It offers the update, installs it, and restarts as 1.3.2, still signed in.
+- **[FOUNDER]:** on a PC still on 1.3.1 (direct install), open Lock-In. It offers the update, installs it, and restarts as 1.3.2, still signed in.
 - `ui-events.log` shows no errors. A session that blocks sites starts, and Chrome with Web Guard stays open.
 
 **Rollback (GitHub/updater):**
 - The updater never moves an install to a lower version, so a 1.3.2 install stays on 1.3.2 until something newer ships.
 - To stop more PCs updating: `gh release edit v1.3.2 -R tufflord11111/lock-in --draft=true`, then `gh release edit v1.3.1 -R tufflord11111/lock-in --latest`.
   - This takes `latest.json` back to 1.3.1. The draft keeps its assets.
-  - **[TUFF]** points the website link back to `Lock-In_1.3.1_x64-setup.exe`.
+  - **[FOUNDER]** points the website link back to `Lock-In_1.3.1_x64-setup.exe`.
 - Then fix forward as **1.3.3**, or ship the 1.3.1 code as 1.3.3 to move people back.
 - Never delete the tag or the assets of a release that was public.
 
@@ -269,7 +269,7 @@ gh release list -R tufflord11111/lock-in --limit 3
 
 ## 3. Desktop 1.3.2 → Microsoft Store
 
-**3.1 [TUFF] Build the Store package** in your own window.
+**3.1 [FOUNDER] Build the Store package** in your own window.
 - `devcert.pfx` signs only the local test copy. The Store re-signs what you upload.
 - Run it after 2.1, from the same commit, so both exes match.
 
@@ -299,20 +299,20 @@ $lines = Get-ChildItem $B -File | Where-Object Name -ne 'SHA256SUMS.txt' | Sort-
 [IO.File]::WriteAllText("$B\SHA256SUMS.txt", ($lines -join "`n") + "`n")
 ```
 
-**3.4 [TUFF] Test the Store build.**
+**3.4 [FOUNDER] Test the Store build.**
 - Install the devsigned msix: trust `devcert.cer` first if this PC doesn't already.
 - Or wait for the Store's own package flight.
 - Lock-In starts as 1.3.2 and a session works.
 
-**3.5 [TUFF] Partner Center.** Lock-In, Store ID 9NLTDHKLPJ97: new submission, then Packages.
+**3.5 [FOUNDER] Partner Center.** Lock-In, Store ID 9NLTDHKLPJ97: new submission, then Packages.
 - Upload `Lock-In_1.3.2.0_x64.msixupload` and remove the 1.3.1 package from this submission.
 - Turn on **gradual package rollout** (for example 10%) so it can be halted.
 - "What's new": the CHANGELOG's `[1.3.2]` text, put the way STORE_LISTING has been.
 - Submit, and choose to publish by hand after certification.
 
-**3.6 [TUFF] Publish** ("Publish now") once certified.
+**3.6 [FOUNDER] Publish** ("Publish now") once certified.
 
-**Smoke test [TUFF]:**
+**Smoke test [FOUNDER]:**
 - On a Store install: Microsoft Store → Library → Get updates. Lock-In updates and shows 1.3.2.
 - It opens signed in, and a session starts.
 - Only one Lock-In is in the Start menu, unless a direct install is also there; the app warns about that.
@@ -326,14 +326,14 @@ $lines = Get-ChildItem $B -File | Where-Object Name -ne 'SHA256SUMS.txt' | Sort-
 
 ## 4. After release
 
-**4.1 [CLAUDE CODE, on Tuff's go]** Fast-forward `master` to the release commit, plus the docs commits after it, and push. This is the same as after 1.3.1.
+**4.1 [CLAUDE CODE, on the founder's go]** Fast-forward `master` to the release commit, plus the docs commits after it, and push. This is the same as after 1.3.1.
 
 **4.2 [CLAUDE CODE]** Record everything in `docs/1.3.2/TEST_RESULTS.md`, then commit:
 - the publish times and hashes;
 - the Chrome Web Store and Partner Center states;
 - the smoke-test results.
 
-**4.3 [TUFF]** Clean the test laptop:
+**4.3 [FOUNDER]** Clean the test laptop:
 - remove `DEV_MODE` and `DEV_EXTENSION_ID` (TEST_PLAN's clean-up step);
 - remove the unpacked Web Guard and turn Developer mode off;
 - put the Store Web Guard back.

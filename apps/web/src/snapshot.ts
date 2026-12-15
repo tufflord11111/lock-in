@@ -12,6 +12,7 @@
  * session would have fetched.
  */
 import { invoke } from "@tauri-apps/api/core";
+import { forgetAccountLog } from "./hooks/localSessions";
 
 const isTauri =
   typeof window !== "undefined" && !!(window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
@@ -39,9 +40,9 @@ export type Snapshot = {
   permanentBlocks: Record<string, string>;
   removedDefaults: string[];
   friends: { uid: string; name: string }[];
-  /** date -> minutes, last 30 days only. */
+  /** Always empty now: what was read from it comes from sessionHistory (SYNC_SPEC 1). Older builds expect the field. */
   history: Record<string, number>;
-  /** The 50 most recent entries, newest last. */
+  /** The 400 most recent entries, newest last, each with its `key`. */
   sessionHistory: Record<string, unknown>[];
 };
 
@@ -65,21 +66,22 @@ export function emptySnapshot(uid: string): Snapshot {
   };
 }
 
-/** Trim history to the last 30 days so the file cannot grow without bound. */
-export function trimHistory(history: Record<string, number>): Record<string, number> {
-  const cutoff = new Date();
-  cutoff.setDate(cutoff.getDate() - 29);
-  const min = cutoff.toLocaleDateString("en-CA");
-  const out: Record<string, number> = {};
-  for (const [date, minutes] of Object.entries(history ?? {})) {
-    if (date >= min && typeof minutes === "number") out[date] = minutes;
-  }
-  return out;
-}
+const SNAPSHOT_SESSIONS = 400;
 
-export function trimSessions(sessions: Record<string, unknown> | unknown[]): Record<string, unknown>[] {
-  const list = Array.isArray(sessions) ? sessions : Object.values(sessions ?? {});
-  return list.filter((s) => s && typeof s === "object").slice(-50) as Record<string, unknown>[];
+/**
+ * The newest sessions by when they ended, each with its key. By time, not by
+ * key: every "android-" key sorts before every "session-" one. The objective
+ * stays out: nothing offline shows it.
+ */
+export function trimSessions(sessions: Record<string, unknown> | null): Record<string, unknown>[] {
+  return Object.entries(sessions ?? {})
+    .flatMap(([key, v]) => {
+      if (!v || typeof v !== "object") return [];
+      const { objective: _, ...rest } = v as Record<string, unknown>;
+      return [{ ...rest, key } as Record<string, unknown>];
+    })
+    .sort((a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0))
+    .slice(-SNAPSHOT_SESSIONS);
 }
 
 function isSnapshot(v: unknown): v is Snapshot {
@@ -139,6 +141,7 @@ export async function forgetAccountLocally(deletedUid?: string): Promise<void> {
     }
   }
   await clearSnapshot();
+  if (deletedUid) forgetAccountLog(deletedUid);
   if (deletedUid && isTauri) {
     await invoke("forget_account", { uid: deletedUid }).catch((err) =>
       console.warn("[LOCK-IN] forget_account failed:", err)

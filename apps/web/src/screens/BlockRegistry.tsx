@@ -1,4 +1,6 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
+import { focusSessions, type LogEntry } from "../hooks/accountLog";
+import { useAccountLog } from "../hooks/useAccountLog";
 import { normalizeSite } from "./siteInput";
 import { Sticker } from "../theme/stickers";
 import { motion, AnimatePresence } from "framer-motion";
@@ -12,8 +14,13 @@ import { guardWrite, reportWriteFailure } from "../writeFailures";
 import { logUiEvent } from "../uiEventLog";
 import { getDeviceId } from "../deviceId";
 import { DeleteAccountButton } from "../components/DeleteAccountButton";
+import { WeeklyGoalSettings } from "../components/WeeklyGoalSettings";
+import type { Goal, GoalNext } from "../hooks/weeklyGoal";
 import { CompanionSettings } from "../components/CompanionSettings";
 import { ProWaitlistRow } from "../components/ProWaitlist";
+import { useEntitlement } from "../billing/useEntitlement";
+import { SubscriptionSettings } from "../billing/Subscription";
+import { LegalSettingsRow } from "../billing/LegalLinks";
 import { StudyConsentRow } from "../components/Study";
 import { AppearancePicker } from "../theme/AppearancePicker";
 import { useCopy } from "../theme/copy";
@@ -38,6 +45,11 @@ interface BlockRegistryProps {
   engineOffline: boolean;
   /** A session is running: removals apply after it ends (1.3.1 H1). */
   sessionActive?: boolean;
+  /** The account's weekly goal, shared with the phone. */
+  goal?: Goal;
+  /** A lower goal waiting for next Monday. */
+  goalNext?: GoalNext | null;
+  setGoal?: (g: Goal) => void;
 }
 
 export function BlockRegistry({
@@ -50,8 +62,12 @@ export function BlockRegistry({
   _updateAutostart,
   isSyncing,
   engineOffline,
-  sessionActive = false
+  sessionActive = false,
+  goal = null,
+  goalNext = null,
+  setGoal
 }: BlockRegistryProps) {
+  const billing = useEntitlement(userId);
   const [newExe, setNewExe] = useState("");
 
   // ── 1.3.1 H1: removals during a session apply after it ──────────────────
@@ -105,7 +121,12 @@ export function BlockRegistry({
   // Vault Status Panel state
   const [extensionLastSeen, setExtensionLastSeen] = useState<number | null>(null);
   const [blockedAppsCount, setBlockedAppsCount] = useState(0);
-  const [lastSessionMins, setLastSessionMins] = useState<number | null>(null);
+  // The last session the user started, on any device.
+  const log = useAccountLog(userId);
+  const lastSessionMins = useMemo(
+    () => focusSessions(log.entries).reduce<LogEntry | null>((a, e) => (a && a.endedAt >= e.endedAt ? a : e), null)?.minutes ?? null,
+    [log]
+  );
   const t = useCopy();
   const [now, setNow] = useState(Date.now());
 
@@ -162,15 +183,6 @@ export function BlockRegistry({
       setBlockedAppsCount(d ? Object.keys(d).length : 0);
     });
 
-    const histRef = ref(db, `users/${userId}/sessionHistory`);
-    const unsubHist = onValue(histRef, (snap) => {
-      const d = snap.val();
-      if (!d) { setLastSessionMins(null); return; }
-      const entries = Object.values(d) as any[];
-      entries.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-      setLastSessionMins(entries[0]?.minutes ?? null);
-    });
-
     const permExeRef = ref(db, `users/${userId}/permanentExe`);
     const unsubPermExe = onValue(permExeRef, (snap) => {
       const d = snap.val();
@@ -182,7 +194,7 @@ export function BlockRegistry({
       setPermanentWebBlocks(snap.val() || {});
     });
 
-    return () => { unsubExt(); unsubBlocks(); unsubHist(); unsubPermExe(); unsubPermWeb(); };
+    return () => { unsubExt(); unsubBlocks(); unsubPermExe(); unsubPermWeb(); };
   }, [userId]);
 
   const webGuardStatus = extensionLastSeen !== null && (now - extensionLastSeen) < 300000;
@@ -676,13 +688,21 @@ export function BlockRegistry({
           </div>
         </section>
 
+        {setGoal && <WeeklyGoalSettings goal={goal} next={goalNext} onChange={setGoal} />}
+
         <CompanionSettings userId={userId} />
 
         {/* OPTIONAL STUDY (1.3.1): off unless turned on */}
         <StudyConsentRow userId={userId} />
 
-        {/* PRO WAITLIST (1.3.1): not built, nothing sold */}
-        <ProWaitlistRow userId={userId} />
+        {/* SUBSCRIPTION (1.4.0): only while the paywall is on */}
+        <SubscriptionSettings billing={billing} />
+
+        {/* PRO WAITLIST (1.3.1): not built, nothing sold. Gone while the paywall is on. */}
+        {!billing.paywallOn && <ProWaitlistRow userId={userId} />}
+
+        {/* TERMS AND PRIVACY */}
+        <LegalSettingsRow />
 
         {/* ACCOUNT DELETION (F6) */}
         <DeleteAccountButton userId={userId} />

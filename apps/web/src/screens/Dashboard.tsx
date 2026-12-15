@@ -11,6 +11,14 @@ import { HoldButton } from "../components/HoldButton";
 import { LockMark } from "../components/LockMark";
 import { Sticker } from "../theme/stickers";
 import { ref, onValue } from "firebase/database";
+import { dayMinutes, focusSessions, keptLines, streakOf, weekNumbers } from "../hooks/accountLog";
+import { useAccountLog } from "../hooks/useAccountLog";
+import { goalDrops, goalLine, type Goal, type GoalNext } from "../hooks/weeklyGoal";
+import type { LiveSession } from "../hooks/sync";
+import { countdown, toLocalTime } from "../hooks/sync";
+import { idleSyncLine } from "../hooks/followView";
+import type { StartGate } from "../billing/entitlement";
+import { serverNow, serverOffset } from "../serverTime";
 
 const presets = [{ minutes: 25 }, { minutes: 45 }, { minutes: 60 }, { minutes: 90 }];
 
@@ -25,6 +33,12 @@ type DashboardProps = {
   isActive: boolean;
   timeLeft: number;
   taskLabel: string;
+  /** The running session is another device's, followed here (desktop-sync). */
+  following?: boolean;
+  /** Another device's session running now, in server time (desktop-sync). */
+  remoteSession?: LiveSession | null;
+  /** Without Pro another device's session isn't followed here; the line says so. */
+  followGate?: StartGate;
   onEndSession: () => void;
   intentions: Intention[];
   setIntentions: (intentions: Intention[]) => void;
@@ -32,6 +46,12 @@ type DashboardProps = {
   blocklistHydrated: boolean;
   /** DEV_MODE file present: offer the 2-minute Micro session for testing. */
   devMode?: boolean;
+  /** The account's weekly goal, shared with the phone. */
+  goal?: Goal;
+  /** A lower goal waiting for next Monday. */
+  goalNext?: GoalNext | null;
+  /** Harness only: the account's sessions and schedules, instead of Firebase's. */
+  fixture?: { history: unknown; schedules: unknown };
 };
 
 export function Dashboard({
@@ -40,11 +60,17 @@ export function Dashboard({
   isActive,
   timeLeft,
   taskLabel,
+  following = false,
+  remoteSession = null,
+  followGate = "open",
   onEndSession,
   intentions,
   setIntentions,
   devMode = false,
-  blocklistHydrated
+  blocklistHydrated,
+  goal = null,
+  goalNext = null,
+  fixture,
 }: DashboardProps) {
   const t = useCopy();
   const layout = useThemeToken("--dashboard-layout", "columns");
@@ -57,8 +83,8 @@ export function Dashboard({
   const [nowTick, setNowTick] = useState(() => Date.now());
   const [newIntention, setNewIntention] = useState("");
   const [selectedDay, setSelectedDay] = useState<any | null>(null);
-  const [history, setHistory] = useState<Record<string, number>>(() => bootSnapshot()?.history ?? {});
-  /** Raw session entries, for the weekly card. Seeded from the snapshot. */
+  /** The account's sessions, every device's: what every number below counts. */
+  const log = useAccountLog(userId, fixture);
   /**
    * True only when the enforcer cannot be read at all. The instant abort is
    * reachable in exactly that case: if we cannot see what is armed, the
@@ -80,20 +106,37 @@ export function Dashboard({
     };
   }, [isActive]);
 
-  const [sessions, setSessions] = useState<{ minutes?: number; timestamp?: number }[]>(
-    () => (bootSnapshot()?.sessionHistory ?? []) as { minutes?: number; timestamp?: number }[]
-  );
+  /**
+   * Rust's disarm latch, read while idle with another device's session running:
+   * it decides which line says why that session isn't blocking here
+   * (desktop-sync). null until read, or if it can't be.
+   */
+  const [disarmLatch, setDisarmLatch] = useState<boolean | null>(null);
+  const remoteLive = !isActive && remoteSession != null;
+  useEffect(() => {
+    if (!remoteLive) return;
+    let alive = true;
+    const read = () =>
+      invoke<{ disarm_latch?: boolean }>("get_enforcer_state")
+        .then((s) => alive && setDisarmLatch(s.disarm_latch === true))
+        .catch(() => alive && setDisarmLatch(null));
+    void read();
+    const id = window.setInterval(read, 5000);
+    return () => {
+      alive = false;
+      window.clearInterval(id);
+    };
+  }, [remoteLive]);
+  /** A server time as this PC's clock shows it, in the format "Ends at" uses. */
+  const clockTime = (server: number) =>
+    new Date(toLocalTime(server, serverOffset())).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  // Re-checked on the minute re-render (nowTick): no event marks its end.
+  const idleLine = idleSyncLine(remoteSession, disarmLatch, serverNow(), followGate);
+
   /** The operator's own estimate of what a normal day costs them, if they gave one. */
   const [baselineHours, setBaselineHours] = useState<number | null>(() => {
     const cfg = (bootSnapshot()?.config ?? {}) as { baselineHoursLost?: unknown };
     return typeof cfg.baselineHoursLost === "number" ? cfg.baselineHoursLost : null;
-  });
-  const [avgSessionMins, setAvgSessionMins] = useState<number | null>(() => {
-    const sessions = (bootSnapshot()?.sessionHistory ?? []).filter(
-      (e) => typeof (e as { minutes?: unknown }).minutes === "number"
-    ) as { minutes: number }[];
-    if (!sessions.length) return null;
-    return Math.round(sessions.reduce((sum, e) => sum + e.minutes, 0) / sessions.length);
   });
   const dailyTarget = 2; // Hours
 
@@ -112,16 +155,6 @@ export function Dashboard({
     }
   }, [setIntentions]);
 
-  // Fetch History from Firebase
-  useEffect(() => {
-    const historyRef = ref(db, `users/${userId}/history`);
-    const unsubscribe = onValue(historyRef, (snapshot) => {
-      const data = snapshot.val();
-      if (data) setHistory(data);
-    });
-    return () => unsubscribe();
-  }, [userId]);
-
   // The baseline answer, live — so the comparison appears the moment it is given.
   useEffect(() => {
     if (!userId) return;
@@ -130,25 +163,6 @@ export function Dashboard({
       (snap) => setBaselineHours(typeof snap.val() === "number" ? snap.val() : null),
       () => { /* offline: whatever the snapshot had stands */ }
     );
-    return () => unsub();
-  }, [userId]);
-
-  // Fetch Session History for AVG SESSION stat
-  useEffect(() => {
-    if (!userId) return;
-    const sessRef = ref(db, `users/${userId}/sessionHistory`);
-    const unsub = onValue(sessRef, (snapshot) => {
-      const d = snapshot.val();
-      if (!d) { setAvgSessionMins(null); setSessions([]); return; }
-      const entries = Object.values(d) as any[];
-      setSessions(entries);
-      const withMins = entries.filter((e: any) => typeof e.minutes === 'number');
-      if (withMins.length === 0) { setAvgSessionMins(null); return; }
-      const avg = Math.round(
-        withMins.reduce((s: number, e: any) => s + e.minutes, 0) / withMins.length
-      );
-      setAvgSessionMins(avg);
-    });
     return () => unsub();
   }, [userId]);
 
@@ -164,12 +178,6 @@ export function Dashboard({
     const end = new Date(nowTick + selectedMinutes * 60_000);
     return end.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   }, [nowTick, selectedMinutes]);
-
-  const formatTime = (seconds: number) => {
-    const m = Math.floor(seconds / 60);
-    const s = seconds % 60;
-    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-  };
 
   const formatLoggedTime = (mins: number) => {
     if (mins === 0) return "0 MINS";
@@ -198,114 +206,56 @@ export function Dashboard({
     setIntentions(intentions.filter(i => i.id !== id));
   };
 
-  const heatmapData = useMemo(() => {
-    return Array.from({ length: 30 }, (_, i) => {
-      const date = new Date();
-      date.setDate(date.getDate() - (29 - i));
-      const dateStr = date.toLocaleDateString('en-CA');
-      
-      const loggedMins = history[dateStr] || 0;
-      const loggedHrs = loggedMins / 60;
-      
-      let state = 'empty';
-      if (loggedHrs >= dailyTarget) state = 'met';
-      else if (loggedHrs > 0) state = 'partial';
-      
-      return { 
-        date: dateStr, 
-        logged: Number(loggedHrs.toFixed(1)), 
-        mins: loggedMins,
-        state,
-        dayIndex: i + 1 
-      };
-    });
-  }, [history, dailyTarget]);
+  const heatmapData = useMemo(
+    () =>
+      dayMinutes(log.entries, log.now, 30).map(({ date, minutes }, i) => ({
+        date,
+        logged: Number((minutes / 60).toFixed(1)),
+        mins: minutes,
+        state: minutes >= dailyTarget * 60 ? "met" : minutes > 0 ? "partial" : "empty",
+        dayIndex: i + 1,
+      })),
+    [log, dailyTarget]
+  );
 
   /**
-   * This week's evidence, from history/ and sessionHistory/ only — nothing new
-   * is written to produce it. "Per day" divides by the days actually used, not
-   * by seven, so a three-day week is not reported as if the other four were
+   * This week, Monday to now, every device together (accountLog.ts): the same
+   * number the phone shows. "Per day" divides by the days actually used, not by
+   * seven, so a three-day week is not reported as if the other four were
    * failures.
    */
   const week = useMemo(() => {
-    const days: string[] = [];
-    for (let i = 6; i >= 0; i--) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      days.push(d.toLocaleDateString("en-CA"));
-    }
-    const minutes = days.reduce((sum, d) => sum + (history[d] || 0), 0);
-    const activeDays = days.filter((d) => (history[d] || 0) > 0).length;
-    const since = Date.now() - 7 * 86_400_000;
-    const count = sessions.filter(
-      (e) => typeof e?.minutes === "number" && (typeof e?.timestamp !== "number" || e.timestamp >= since)
-    ).length;
-    const perDay = activeDays > 0 ? minutes / 60 / activeDays : 0;
-    return { minutes, activeDays, sessions: count, perDay: perDay.toFixed(1) };
-  }, [history, sessions]);
+    const w = weekNumbers(log.entries, log.now);
+    return { ...w, perDay: (w.activeDays > 0 ? w.minutes / 60 / w.activeDays : 0).toFixed(1) };
+  }, [log]);
+  /** "Night lock kept: 6 of 7 nights": a schedule locks, but it isn't focus time. */
+  const kept = useMemo(() => keptLines(log.entries, log.now), [log]);
 
-  /** The last seven days, oldest first, for the Bento streak tile's chart. */
+  /** This week, Monday first, for the Bento streak tile's chart. */
   const weekBars = useMemo(() => {
-    const INITIALS = ["S", "M", "T", "W", "T", "F", "S"];
-    const days = Array.from({ length: 7 }, (_, i) => {
-      const d = new Date();
-      d.setDate(d.getDate() - (6 - i));
-      const key = d.toLocaleDateString("en-CA");
-      return { key, mins: history[key] || 0, label: INITIALS[d.getDay()], today: i === 6 };
-    });
-    const peak = Math.max(60, ...days.map((d) => d.mins));
-    return days.map((d) => ({ ...d, pct: Math.round((d.mins / peak) * 100) }));
-  }, [history]);
+    const peak = Math.max(60, ...week.bars);
+    const todayIndex = (new Date(log.now).getDay() + 6) % 7;
+    return week.bars.map((mins, i) => ({
+      key: i,
+      mins,
+      label: "MTWTFSS"[i],
+      today: i === todayIndex,
+      pct: Math.round((mins / peak) * 100),
+    }));
+  }, [week, log]);
 
-  // Calculate current streak (consecutive days where history[date] > 0)
-  const { currentStreak, bestStreak } = useMemo(() => {
-    let streak = 0;
-    const today = new Date().toLocaleDateString('en-CA');
-    let checkDate = new Date();
-    if ((history[today] || 0) === 0) {
-      checkDate.setDate(checkDate.getDate() - 1);
-    }
-    while (true) {
-      const dStr = checkDate.toLocaleDateString('en-CA');
-      if ((history[dStr] || 0) > 0) {
-        streak++;
-        checkDate.setDate(checkDate.getDate() - 1);
-      } else {
-        break;
-      }
-    }
+  const { current: currentStreak, best: bestStreak } = useMemo(() => streakOf(log.entries, log.now), [log]);
 
-    // Personal best: find longest run of consecutive days > 0
-    const sortedDates = Object.keys(history).sort();
-    let best = streak;
-    let run = 0;
-    for (let i = 0; i < sortedDates.length; i++) {
-      if ((history[sortedDates[i]] || 0) > 0) {
-        run++;
-        if (run > best) best = run;
-      } else {
-        run = 0;
-      }
-    }
-
-    return { currentStreak: streak, bestStreak: best };
-  }, [history]);
-
-  // Best day of week from last 7 days
+  /** This week's day with the most minutes. */
   const bestDayOfWeek = useMemo(() => {
-    const DOW = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-    const dayTotals: number[] = [0, 0, 0, 0, 0, 0, 0];
-    for (let i = 0; i < 7; i++) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      const dateStr = d.toLocaleDateString('en-CA');
-      const mins = history[dateStr] || 0;
-      dayTotals[d.getDay()] += mins;
-    }
-    const maxMins = Math.max(...dayTotals);
-    if (maxMins === 0) return null;
-    return DOW[dayTotals.indexOf(maxMins)];
-  }, [history]);
+    const max = Math.max(...week.bars);
+    return max === 0 ? null : ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"][week.bars.indexOf(max)];
+  }, [week]);
+
+  const avgSessionMins = useMemo(() => {
+    const own = focusSessions(log.entries);
+    return own.length === 0 ? null : Math.round(own.reduce((sum, e) => sum + e.minutes, 0) / own.length);
+  }, [log]);
 
   const missionCard = (
     <>
@@ -424,13 +374,18 @@ export function Dashboard({
                 <div className="animate-in zoom-in-95 duration-500 w-full flex flex-col items-center">
                   <p className="text-[10px] font-black label-plain tracking-[0.5em] text-ink mb-6 animate-pulse">{t("session.running")}</p>
                   
-                  <h1 className="text-[6rem] font-black text-ink tracking-tighter tabular-nums mb-2 leading-none drop-shadow-[4px_4px_0px_var(--highlight)]">
-                    {formatTime(timeLeft)}
+                  <h1 className={`${countdown(timeLeft).length > 6 ? "text-[4.5rem]" : "text-[6rem]"} font-black text-ink tracking-tighter tabular-nums mb-2 leading-none drop-shadow-[4px_4px_0px_var(--highlight)]`}>
+                    {countdown(timeLeft)}
                   </h1>
                   
-                  <p className="text-[10px] font-black label-sm text-ink/60 mb-10 text-center w-full truncate px-4">
+                  <p className={`text-[10px] font-black label-sm text-ink/60 ${following ? "mb-2" : "mb-10"} text-center w-full truncate px-4`}>
                     {t("session.target", { task: taskLabel || (t("session.untitledTarget") ?? "") })}
                   </p>
+                  {following && (
+                    <p className="text-[10px] font-bold text-ink-muted mb-8 text-center leading-snug" role="status">
+                      {t("sync.following")}
+                    </p>
+                  )}
   
                   {/* The way out of a running session is the fuse, not a
                       button that undoes the commitment the operator made. The
@@ -450,6 +405,11 @@ export function Dashboard({
                 </div>
               ) : (
                 <div className="w-full flex flex-col items-center">
+                  {idleLine && (
+                    <p className="text-[11px] font-bold text-ink-muted text-center leading-snug mb-6" role="status">
+                      {t(idleLine.key, { time: clockTime(idleLine.endServer) })}
+                    </p>
+                  )}
                   <p className="text-[10px] font-black label-plain tracking-[0.4em] text-ink/30 mb-8">{t("session.label")}</p>
                   {t("session.sub", { apps: String(stats.apps), sites: String(stats.sites) }) && (
                     <p className="text-[11px] font-bold text-ink-muted -mt-6 mb-8">
@@ -501,8 +461,7 @@ export function Dashboard({
                     </p>
                   )}
   
-                  {/* Present in every theme; Bento just draws it much larger. */}
-                  <p className={`mt-4 font-bold text-ink-muted tabular-nums ${bento ? "text-[40px] leading-none" : "text-[11px]"}`}>
+                  <p className="mt-4 text-[11px] font-bold text-ink-muted tabular-nums">
                     {t("session.endsAt", { time: endsAt })}
                   </p>
   
@@ -554,7 +513,7 @@ export function Dashboard({
                   </div>
                 </div>
   
-                {/* Seven-day bars. Bento only: the other themes already show the
+                {/* This week's bars. Bento only: the other themes already show the
                     same data, at thirty days, in the history card below. */}
                 {bento && (
                   <div className="mt-8 w-full flex items-end justify-between gap-2" style={{ height: 96 }}>
@@ -595,6 +554,17 @@ export function Dashboard({
                 days: String(week.activeDays),
               })}
             </p>
+            {goalLine(week.completed, goal) && (
+              <p className="text-[13px] font-bold text-ink leading-snug">{goalLine(week.completed, goal)}</p>
+            )}
+            {goalDrops(goal, goalNext) && (
+              <p className="text-[11px] font-bold text-ink-muted leading-snug">{goalDrops(goal, goalNext)}</p>
+            )}
+            {kept.map((line) => (
+              <p key={line} className="text-[13px] font-bold text-ink leading-snug">
+                {line}
+              </p>
+            ))}
             {baselineHours !== null && (
               <p className="text-[11px] font-bold text-ink-muted leading-snug">
                 {t("week.vsBaseline", { baseline: String(baselineHours), perDay: week.perDay })}

@@ -1,4 +1,6 @@
 mod companion;
+mod billing;
+mod google_oauth;
 mod attest;
 mod browsers;
 mod chrome_profiles;
@@ -14,6 +16,9 @@ mod notify;
 mod tray_state;
 
 use companion::*;
+// open_billing_url and its generated __cmd__ macro, for generate_handler!.
+use billing::*;
+use google_oauth::*;
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -167,6 +172,23 @@ struct LockProfile {
     /// started before this has already ended here and is never re-armed.
     #[serde(default)]
     last_session_ended_at: Option<u64>,
+    /// The running session's id across devices (sessionState.id), when known.
+    #[serde(default)]
+    session_id: Option<String>,
+    /// The running session is another device's, followed here (joined, or
+    /// armed from the remote mirror). Its history entry is that device's to
+    /// write, so this PC's record of it is never written to Firebase.
+    #[serde(default)]
+    session_follower: bool,
+    /// The running session was started by a schedule (sessionState.kind):
+    /// locked all the same, but not focus time, and not "locked in" to friends.
+    #[serde(default)]
+    session_scheduled: bool,
+    /// The running session was armed by the remote mirror (another device's
+    /// session, with no one here choosing). Its browser lockdown starts after
+    /// the dashboard's 30-second countdown: follow_lockdown (desktop-sync).
+    #[serde(default)]
+    session_remote_armed: bool,
     /// When the enforcer last looked at the clock. Not persisted: time with the
     /// app closed must not count as enforced.
     #[serde(skip)]
@@ -187,6 +209,23 @@ struct SessionRecord {
     status: String,
     objective: String,
     uid: Option<String>,
+    /// sessionState.id of the session, when known (desktop-sync).
+    #[serde(default)]
+    session_id: Option<String>,
+    /// Another device's session, followed here: not written to history.
+    #[serde(default)]
+    follower: bool,
+    /// A schedule started it (sessionState.kind).
+    #[serde(default)]
+    scheduled: bool,
+    /// When this PC started enforcing it (this PC's clock), for its
+    /// sessionDevices row (honest minutes). None from older builds.
+    #[serde(default)]
+    started_at: Option<u64>,
+    /// How long this PC really locked it: session_awake_ms at the end. Kept
+    /// for a voided session too, which was locked all the same.
+    #[serde(default)]
+    locked_ms: u64,
 }
 
 /// More than this unsent means something is badly wrong; keep the newest.
@@ -204,6 +243,14 @@ fn awake_in_gap(prev: u64, now: u64, session_end: Option<u64>) -> u64 {
         return 0;
     }
     session_end.map_or(now, |end| end.min(now)).saturating_sub(prev)
+}
+
+/// A session's length in minutes, to the nearest one: a schedule fires a few
+/// seconds late, so a 10-minute one runs 9:57 and is still 10. Under a full
+/// minute is 0. The phone's wholeMinutes (SYNC_SPEC 1); the webview's
+/// wholeMinutes in hooks/accountLog.ts is the same rule.
+pub(crate) fn whole_minutes(ms: u64) -> u64 {
+    if ms < 60_000 { 0 } else { (ms + 30_000) / 60_000 }
 }
 
 impl LockProfile {
@@ -249,6 +296,11 @@ impl LockProfile {
         self.session_held_permanent.clear();
         // Any fuse still set here belongs to a session that is over.
         self.bailout_deadline = None;
+        // Set by the caller when it knows them (desktop-sync).
+        self.session_id = None;
+        self.session_follower = false;
+        self.session_scheduled = false;
+        self.session_remote_armed = false;
     }
 
     /// Stand down and decide what the session earned. A session is void once
@@ -264,9 +316,9 @@ impl LockProfile {
         let voided = self.bailout_deadline.is_some();
         let reached_end = !never_completed && self.session_end_time.is_some_and(|end| ended_at >= end);
         self.last_session_ended_at = Some(ended_at);
-        self.session_started_at = None;
+        let started_at = self.session_started_at.take();
         self.session_held_permanent.clear();
-        let minutes = if voided { 0 } else { self.session_awake_ms.div_ceil(60_000) };
+        let minutes = if voided { 0 } else { whole_minutes(self.session_awake_ms) };
         if voided || minutes > 0 {
             if self.pending_records.len() >= MAX_PENDING_RECORDS {
                 self.pending_records.remove(0);
@@ -277,14 +329,35 @@ impl LockProfile {
                 status: if voided { "bailed-out" } else if reached_end { "completed" } else { "aborted" }.to_string(),
                 objective: self.session_objective.take().unwrap_or_default(),
                 uid: self.session_uid.take(),
+                session_id: self.session_id.clone(),
+                follower: self.session_follower,
+                scheduled: self.session_scheduled,
+                started_at,
+                locked_ms: self.session_awake_ms,
             });
         }
+        self.session_id = None;
+        self.session_follower = false;
+        self.session_scheduled = false;
         self.focus_active = false;
         self.session_end_time = None;
         self.bailout_deadline = None;
         self.session_awake_ms = 0;
         self.browser_lockdown = false;
         self.session_blocks_sites = false;
+        self.session_remote_armed = false;
+    }
+
+    /// Browser lockdown for a session the mirror armed, as a local start that
+    /// blocks sites has it from the start: browsers without Web Guard close
+    /// after the usual warning (desktop-sync). Only for that session.
+    fn lock_down_followed(&mut self) -> bool {
+        if !(self.focus_active && self.session_remote_armed) {
+            return false;
+        }
+        self.browser_lockdown = true;
+        self.session_blocks_sites = true;
+        true
     }
 
     fn ack_record(&mut self, ended_at: u64) -> bool {
@@ -1144,7 +1217,7 @@ fn show_without_focus(window: &tauri::WebviewWindow) {
 
 const WEB_GUARD_STORE_URL: &str = "https://chromewebstore.google.com/detail/pcmcaccnegefcjhdabjjfhaakjfeocea";
 
-const QUIT_REFUSED_MESSAGE: &str = "A session is running. Use Bail out.";
+const QUIT_REFUSED_MESSAGE: &str = "A session is running. Take a break to end it early.";
 
 #[derive(Clone, Serialize)]
 struct QuitRefusedPayload {
@@ -1371,9 +1444,12 @@ enum EnforcementDecision {
     /// Another device's session ending must not end the one running here. The
     /// armed session still ends at its own deadline or fuse.
     IgnoreRemoteStop,
-    /// A session started elsewhere has no countdown or Bail out on this
-    /// desktop, so it would kill apps behind an idle-looking dashboard.
+    /// A session started elsewhere, refused while the disarm latch is set: an
+    /// emergency disarm stays in force on this PC (desktop-sync decision 5).
     RefuseRemoteArm,
+    /// A session started elsewhere while one is already armed here: nothing
+    /// to do, the armed one runs to its own end.
+    IgnoreRemoteArm,
     /// A local start must not cancel a burning fuse.
     RefuseArmDuringFuse,
 }
@@ -1383,9 +1459,15 @@ fn enforcement_decision(
     remote: bool,
     focus_active: bool,
     fuse_burning: bool,
+    disarm_latch: bool,
 ) -> EnforcementDecision {
     match (is_active, remote) {
-        (true, true) => EnforcementDecision::RefuseRemoteArm,
+        // desktop-sync: a session started on another device locks this PC too,
+        // now that the desktop shows its countdown and its Bail out. It arms
+        // from the locally approved apps only, like any session (G1).
+        (true, true) if focus_active => EnforcementDecision::IgnoreRemoteArm,
+        (true, true) if disarm_latch => EnforcementDecision::RefuseRemoteArm,
+        (true, true) => EnforcementDecision::Arm,
         (true, false) if focus_active && fuse_burning => EnforcementDecision::RefuseArmDuringFuse,
         (true, false) => EnforcementDecision::Arm,
         (false, true) if focus_active => EnforcementDecision::IgnoreRemoteStop,
@@ -1411,6 +1493,9 @@ fn update_enforcement(
     blocks_sites: Option<bool>,
     planned_minutes: Option<u64>,
     remote_device: Option<String>,
+    session_id: Option<String>,
+    follower: Option<bool>,
+    scheduled: Option<bool>,
     app: tauri::AppHandle,
     app_state: State<AppState>,
 ) -> Result<String, String> {
@@ -1421,7 +1506,11 @@ fn update_enforcement(
         Ok(mut profile) => {
             let now = now_millis();
             let fuse_burning = profile.bailout_deadline.is_some_and(|d| d > now);
-            match enforcement_decision(is_active, remote, profile.focus_active, fuse_burning) {
+            // desktop-sync: which session this is, and whether it is another
+            // device's. A remote arm is always a follower.
+            let sanitized_id = session_id.as_deref().and_then(integrity::sanitize_session_id);
+            let follows = remote || follower.unwrap_or(false);
+            match enforcement_decision(is_active, remote, profile.focus_active, fuse_burning, profile.disarm_latch) {
                 EnforcementDecision::IgnoreRemoteStop => {
                     println!(
                         "[Enforcer] IGNORED remote stop — local session armed until {:?}",
@@ -1434,17 +1523,21 @@ fn update_enforcement(
                     // Ok, not Err: the mirror's catch must not read this as an
                     // engine failure.
                     println!(
-                        "[Enforcer] REFUSED remote arm — no desktop UI to show it (end_time={:?})",
+                        "[Enforcer] REFUSED remote arm — the disarm latch is set (end_time={:?})",
                         end_time
                     );
                     // Which kind of device, never its id (remote_device_kind).
                     let device = format!("device={}", remote_device_kind(remote_device.as_deref()));
                     log_ui_event_fields(&app, "remote-arm-refused", &device);
-                    return Ok("Remote arm refused — not shown on this desktop".to_string());
+                    return Ok("Remote arm refused — disarmed on this PC".to_string());
+                }
+                EnforcementDecision::IgnoreRemoteArm => {
+                    println!("[Enforcer] IGNORED remote arm — a session is already armed here");
+                    return Ok("Remote arm ignored — session armed".to_string());
                 }
                 EnforcementDecision::RefuseArmDuringFuse => {
                     println!("[Enforcer] REFUSED arm — a bail-out fuse is burning");
-                    return Err("Refused to arm: a bail-out is burning".to_string());
+                    return Err("Refused to arm: a break is running".to_string());
                 }
                 EnforcementDecision::Arm | EnforcementDecision::StandDown => {}
             }
@@ -1458,7 +1551,8 @@ fn update_enforcement(
                 }
                 // The deadline is the webview's, capped at now + the planned
                 // duration (H2). No deadline, a past one, or no plan: refused.
-                let end = match integrity::session_end(now, end_time, planned_minutes) {
+                // Another device's session keeps its own end, however long.
+                let end = match integrity::session_end(now, end_time, planned_minutes, follows) {
                     Ok(end) => end,
                     Err(reason) => {
                         println!("[Enforcer] REFUSED arm — {} (remote = {})", reason, remote);
@@ -1472,8 +1566,9 @@ fn update_enforcement(
                 }
                 // An explicit LOCAL session start is the only thing that lifts
                 // the latch — deliberate operator action, not a reconnect or a
-                // mirrored write from another machine.
-                if profile.disarm_latch {
+                // mirrored write from another machine (a remote arm never gets
+                // here with the latch set: RefuseRemoteArm).
+                if !remote && profile.disarm_latch {
                     profile.disarm_latch = false;
                     println!("[Enforcer] disarm latch CLEARED by explicit local session start");
                 }
@@ -1485,6 +1580,10 @@ fn update_enforcement(
                 profile.exe_blacklist = profile.exe_approved.clone();
                 // Deadline so a session persisted across a restart still ends.
                 profile.start_session(now, Some(end), objective, uid, lockdown.unwrap_or(false), blocks_sites.unwrap_or(false));
+                profile.session_id = sanitized_id;
+                profile.session_follower = follows;
+                profile.session_scheduled = scheduled.unwrap_or(false);
+                profile.session_remote_armed = remote;
                 println!(
                     "🔒 ENFORCER ARMED: Active = {}, remote = {}, approved targets = {:?}, end_time = {}",
                     is_active, remote, profile.exe_blacklist, end
@@ -1854,16 +1953,20 @@ struct BailoutResult {
     armed: bool,
     /// Epoch ms when the fuse burns down. Present whenever one is burning.
     deadline: Option<u64>,
-    /// Why it refused: "no-session" | "already-burning" | "used-today".
+    /// Why it refused: "no-session" | "already-burning" | "used-today" | "too-late" (ride it out).
     refused: Option<String>,
     /// Milliseconds left on the burning fuse, when one is burning.
     remaining_ms: Option<u64>,
 }
 
+/// ride_out: the 1.4 redesign asks for the ride-it-out rule (Some(true));
+/// without it, today's rule. Either way nothing here can shorten a session
+/// beyond what a break already does.
 #[tauri::command]
 fn arm_bailout(
     app: tauri::AppHandle,
     app_state: State<AppState>,
+    ride_out: Option<bool>,
 ) -> Result<BailoutResult, String> {
     let mut profile = app_state
         .profile
@@ -1874,7 +1977,8 @@ fn arm_bailout(
     // the clock with any caught jump taken out (clock.rs).
     let now = now_millis();
     let (today, offset) = integrity::local_day(profile.clock.true_now(now));
-    let result = integrity::arm_bailout_at(&mut profile, now, &today, offset, fuse);
+    let ride_out_ms = if ride_out == Some(true) { integrity::RIDE_OUT_MS } else { 0 };
+    let result = integrity::arm_bailout_at(&mut profile, now, &today, offset, fuse, ride_out_ms);
     if result.armed {
         persist_profile(&profile, &app_state.state_path);
         println!("[Enforcer] bail-out armed — fuse {} ms, deadline {:?}", fuse, result.deadline);
@@ -1923,6 +2027,9 @@ const UI_EVENTS: &[&str] = &[
     "stood-down-ignored",
     // useSyncWatchdog cycled a database connection stuck while its host answered.
     "sync-reconnect",
+    // desktop-sync: a session from another device started closing browsers
+    // here (follow_lockdown). No fields: the device and session stay out of it.
+    "follow-lockdown",
 ];
 
 /// Epoch milliseconds → "YYYY-MM-DDTHH:MM:SS.mmmZ" (UTC), without a date crate.
@@ -2057,6 +2164,20 @@ struct EnforcerState {
     /// ends: the Blocks tab shows them as "Removes after this session".
     session_held: Vec<String>,
     session_started_at: Option<u64>,
+    /// How long this PC has really locked the running session (awake and
+    /// enforcing): its sessionDevices row's lockedMinutes (honest minutes).
+    session_locked_ms: u64,
+    /// sessionState.id of the running session, when known (desktop-sync).
+    session_id: Option<String>,
+    /// The running session is another device's, followed here.
+    session_follower: bool,
+    /// The running session was started by a schedule.
+    session_scheduled: bool,
+    /// The running session was armed by the remote mirror.
+    session_remote_armed: bool,
+    /// The running session closes browsers without Web Guard (lockdown).
+    browser_lockdown: bool,
+    session_blocks_sites: bool,
     close_to_tray: bool,
     other_install: bool,
     build_label: String,
@@ -2083,6 +2204,13 @@ fn get_enforcer_state(app: tauri::AppHandle, app_state: State<AppState>) -> Resu
             pending_records: profile.pending_records.clone(),
             session_held: integrity::held_removals(&profile),
             session_started_at: profile.session_started_at,
+            session_locked_ms: if profile.focus_active { profile.session_awake_ms } else { 0 },
+            session_id: profile.session_id.clone(),
+            session_follower: profile.session_follower,
+            session_scheduled: profile.session_scheduled,
+            session_remote_armed: profile.session_remote_armed,
+            browser_lockdown: profile.browser_lockdown,
+            session_blocks_sites: profile.session_blocks_sites,
             close_to_tray: profile.close_to_tray,
             other_install: app_state.other_install,
             build_label: build_label(),
@@ -2090,6 +2218,25 @@ fn get_enforcer_state(app: tauri::AppHandle, app_state: State<AppState>) -> Resu
         }),
         Err(e) => Err(format!("Mutex lock failed: {}", e)),
     }
+}
+
+// ─── IPC Command: follow_lockdown ────────────────────────────────────────────
+// desktop-sync: the dashboard's countdown for a session from another device
+// ran out (or "close now"): close browsers without Web Guard, as a local start
+// that blocks sites does. false when no mirror-armed session is running.
+#[tauri::command]
+fn follow_lockdown(app: tauri::AppHandle, app_state: State<AppState>) -> Result<bool, String> {
+    let mut profile = app_state
+        .profile
+        .lock()
+        .map_err(|e| format!("Mutex lock failed: {}", e))?;
+    let on = profile.lock_down_followed();
+    if on {
+        persist_profile(&profile, &app_state.state_path);
+        log_ui_event(&app, "follow-lockdown");
+        println!("[Lockdown] on for the session from another device");
+    }
+    Ok(on)
 }
 
 // ─── IPC Command: set_close_to_tray ──────────────────────────────────────────
@@ -2669,6 +2816,10 @@ pub fn run() {
         session_started_at: None,
         session_held_permanent: HashSet::new(),
         last_session_ended_at: None,
+        session_id: None,
+        session_follower: false,
+        session_scheduled: false,
+        session_remote_armed: false,
         last_clock_check: None,
         session_seq: 0,
     }));
@@ -2715,7 +2866,7 @@ pub fn run() {
         })
         // Every one is also listed in app_commands.in, and only a window whose
         // capability grants it can call it: "main" alone (see build.rs).
-        .invoke_handler(tauri::generate_handler![sync_lock_state, update_enforcement, check_sniper, resolve_shortcut, get_running_apps, sync_blocklist, sync_permanent_exe, toggle_autostart, get_autostart_state, get_enforcer_state, clear_disarm_latch, classify_block_entry, clear_all_blocks, confirm_pending_permanent, reject_pending_permanent, confirm_pending_exe, reject_pending_exe, note_local_exe, append_ui_event, is_dev_mode, arm_bailout, ack_session_record, rearm_from_server, lockdown_status, lockdown_set_online, set_close_to_tray, open_web_guard_store, read_snapshot, write_snapshot, clear_snapshot, forget_account, is_store_build, companion_set_enabled, companion_show_main, companion_ready, companion_set_hitbox, companion_set_dragging, companion_interaction_ended, companion_state, #[cfg(debug_assertions)] companion_log_menu, #[cfg(debug_assertions)] companion_debug_log])
+        .invoke_handler(tauri::generate_handler![sync_lock_state, update_enforcement, check_sniper, resolve_shortcut, get_running_apps, sync_blocklist, sync_permanent_exe, toggle_autostart, get_autostart_state, get_enforcer_state, clear_disarm_latch, classify_block_entry, clear_all_blocks, confirm_pending_permanent, reject_pending_permanent, confirm_pending_exe, reject_pending_exe, note_local_exe, append_ui_event, is_dev_mode, arm_bailout, ack_session_record, rearm_from_server, lockdown_status, lockdown_set_online, follow_lockdown, set_close_to_tray, open_web_guard_store, open_billing_url, google_oauth_listen, google_oauth_wait, google_oauth_cancel, read_snapshot, write_snapshot, clear_snapshot, forget_account, is_store_build, companion_set_enabled, companion_show_main, companion_ready, companion_set_hitbox, companion_set_dragging, companion_interaction_ended, companion_state, #[cfg(debug_assertions)] companion_log_menu, #[cfg(debug_assertions)] companion_debug_log])
         .setup(move |app| {
             let handle = app.handle().clone();
 
@@ -2803,6 +2954,7 @@ pub fn run() {
             });
 
             app.manage(CompanionState::default());
+            app.manage(GoogleOAuthState::default());
             companion::start(&handle);
 
             let lockdown_app = handle.clone();
@@ -3808,7 +3960,7 @@ session-recorded"), Some("phone device=desktop"),
         assert_eq!(day_at(utc_15h, 480), "2026-11-19");
         let mut p = started(utc_15h + 60 * MIN);
         let fuse = 5 * MIN;
-        let first = crate::integrity::arm_bailout_at(&mut p, utc_15h, &day_at(utc_15h, 480), 480, fuse);
+        let first = crate::integrity::arm_bailout_at(&mut p, utc_15h, &day_at(utc_15h, 480), 480, fuse, 0);
         assert!(first.armed);
         // The fuse burns down; a new session starts.
         p.end_session(utc_15h + fuse);
@@ -3818,11 +3970,11 @@ session-recorded"), Some("phone device=desktop"),
         let now = utc_15h + 10 * MIN;
         let there = day_at(now, 600);
         assert_eq!(there, "2026-11-20");
-        let second = crate::integrity::arm_bailout_at(&mut p, now, &there, 600, fuse);
+        let second = crate::integrity::arm_bailout_at(&mut p, now, &there, 600, fuse, 0);
         assert_eq!(second.refused.as_deref(), Some("used-today"), "still the 19th where it was used");
         // Once it's the 20th in Singapore too, it's a new day.
         let next_day = utc_15h + 61 * MIN;
-        let third = crate::integrity::arm_bailout_at(&mut p, next_day, &day_at(next_day, 600), 600, fuse);
+        let third = crate::integrity::arm_bailout_at(&mut p, next_day, &day_at(next_day, 600), 600, fuse, 0);
         assert!(third.armed, "{:?}", third.refused);
     }
 
@@ -3832,7 +3984,7 @@ session-recorded"), Some("phone device=desktop"),
         let utc_15h = 1_795_100_400_000u64;
         let mut p = started(utc_15h + 120 * MIN);
         p.watch_clock(utc_15h, 1_000);
-        assert!(crate::integrity::arm_bailout_at(&mut p, utc_15h, &day_at(utc_15h, 480), 480, 5 * MIN).armed);
+        assert!(crate::integrity::arm_bailout_at(&mut p, utc_15h, &day_at(utc_15h, 480), 480, 5 * MIN, 0).armed);
         p.end_session(utc_15h + 5 * MIN);
         p.focus_active = true;
         p.start_session(utc_15h + 6 * MIN, Some(utc_15h + 60 * MIN), None, Some("uid1".into()), false, false);
@@ -3842,8 +3994,53 @@ session-recorded"), Some("phone device=desktop"),
         p.watch_clock(wall, 1_000 + 7 * MIN);
         let today = day_at(p.clock.true_now(wall), 480);
         assert_eq!(today, "2026-11-19", "the day comes from the time that really passed");
-        let again = crate::integrity::arm_bailout_at(&mut p, wall, &today, 480, 5 * MIN);
+        let again = crate::integrity::arm_bailout_at(&mut p, wall, &today, 480, 5 * MIN, 0);
         assert_eq!(again.refused.as_deref(), Some("used-today"));
+    }
+
+    /// 1.4, ride it out (as Android 0.6): in the session's last max(fuse, 5 min)
+    /// a break is refused as too late, before today's allowance, and nothing is spent.
+    #[test]
+    fn ride_out_refuses_a_break_that_could_not_burn_down_first() {
+        use crate::integrity::{arm_bailout_at, RIDE_OUT_MS};
+        let day = "2026-12-10";
+        // 25-minute session from 0: 5:00 left is ride-out (5:00 included).
+        let mut p = started(25 * MIN);
+        let late = arm_bailout_at(&mut p, 20 * MIN, day, 480, 5 * MIN, RIDE_OUT_MS);
+        assert_eq!((late.armed, late.refused.as_deref()), (false, Some("too-late")));
+        assert_eq!(p.bailout_deadline, None, "no fuse lit");
+        assert_eq!(p.bailout_used_date, None, "today's break not spent");
+        // Before today's allowance: a used break still says too late, so the screen says why.
+        p.bailout_used_date = Some(day.to_string());
+        let used = arm_bailout_at(&mut p, 24 * MIN, day, 480, 5 * MIN, RIDE_OUT_MS);
+        assert_eq!(used.refused.as_deref(), Some("too-late"));
+        p.bailout_used_date = None;
+        // 5:00 and a millisecond left: armed, and the fuse ends before the session.
+        let ok = arm_bailout_at(&mut p, 20 * MIN - 1, day, 480, 5 * MIN, RIDE_OUT_MS);
+        assert!(ok.armed);
+        assert!(ok.deadline.unwrap() < 25 * MIN);
+    }
+
+    #[test]
+    fn ride_out_uses_the_longer_of_fuse_and_five_minutes() {
+        use crate::integrity::{arm_bailout_at, RIDE_OUT_MS};
+        // A longer fuse widens the stretch: 7 min fuse, 6 min left, too late.
+        let mut p = started(25 * MIN);
+        let r = arm_bailout_at(&mut p, 19 * MIN, "2026-12-10", 480, 7 * MIN, RIDE_OUT_MS);
+        assert_eq!(r.refused.as_deref(), Some("too-late"));
+        // A shorter (test) fuse doesn't narrow it: 30 s fuse, 4 min left, still too late.
+        let mut q = started(25 * MIN);
+        let r = arm_bailout_at(&mut q, 21 * MIN, "2026-12-10", 480, 30_000, RIDE_OUT_MS);
+        assert_eq!(r.refused.as_deref(), Some("too-late"));
+    }
+
+    #[test]
+    fn without_ride_out_the_old_rule_stands() {
+        // The redesign's flag off: the last minutes still arm a fuse, as before 1.4.
+        let mut p = started(25 * MIN);
+        let r = crate::integrity::arm_bailout_at(&mut p, 23 * MIN, "2026-12-10", 480, 5 * MIN, 0);
+        assert!(r.armed);
+        assert_eq!(p.bailout_used_date.as_deref(), Some("2026-12-10"));
     }
 
     #[test]
@@ -3885,6 +4082,20 @@ session-recorded"), Some("phone device=desktop"),
         tick(&mut p, 8 * MIN, 10 * MIN);
         p.end_session(10 * MIN);
         assert_eq!(p.pending_records[0].minutes, 5);
+    }
+
+    #[test]
+    fn minutes_are_to_the_nearest_one_and_nothing_under_a_full_one() {
+        let got: Vec<u64> = [0, 29_999, 59_999, 60_000, 89_999, 90_000, 597_000, 600_000, 629_999, 630_000]
+            .iter().map(|&ms| super::whole_minutes(ms)).collect();
+        assert_eq!(got, vec![0, 0, 0, 1, 1, 2, 10, 10, 10, 11]);
+        // A 10-minute session that ran 9:57 is recorded as 10, and one of 10:20 as 10, not 11.
+        for (ran, want) in [(597_000, 10), (620_000, 10)] {
+            let mut p = started(10 * MIN);
+            tick(&mut p, 2_000, ran);
+            p.end_session(ran);
+            assert_eq!(p.pending_records[0].minutes, want, "{ran} ms");
+        }
     }
 
     #[test]
@@ -4064,6 +4275,10 @@ session-recorded"), Some("phone device=desktop"),
                 "'self'", "ipc:", "http://ipc.localhost",
                 REGION[0], REGION[1],
                 "https://identitytoolkit.googleapis.com", "https://securetoken.googleapis.com",
+                // 1.4.0: Lock-In Pro's callables (createCheckoutSession, createPortalSession).
+                "https://asia-southeast1-synchrofocus-ac0f2.cloudfunctions.net",
+                // 1.4.0: Sign in with Google exchanges its code for an id_token here.
+                "https://oauth2.googleapis.com",
             ])
         );
         assert_eq!(d["script-src"], want(&["'self'", "'unsafe-inline'", &format!("https://{DB}")]));
@@ -4079,6 +4294,21 @@ session-recorded"), Some("phone device=desktop"),
         let endpoints = conf["plugins"]["updater"]["endpoints"].as_array().unwrap();
         assert!(endpoints.iter().all(|e| e.as_str().unwrap().starts_with("https://github.com/")));
         assert!(!csp_directives()["connect-src"].iter().any(|s| s.contains("github")));
+    }
+
+    #[test]
+    fn m10b_the_side_by_side_dev_build_never_updates_itself() {
+        // tauri.dev.conf.json (pnpm build:sidebyside) installs next to the real app.
+        // It keeps the updater plugin (nsis/default.json grants updater:default) but
+        // with no endpoints, so check() fails quietly and the release installer can
+        // never land on top of it. It also needs its own identifier and name.
+        let dev: serde_json::Value = serde_json::from_str(include_str!("../tauri.dev.conf.json")).unwrap();
+        let real: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(dev["identifier"], "com.lockin.app.dev");
+        assert_ne!(dev["identifier"], real["identifier"]);
+        assert_ne!(dev["productName"], real["productName"]);
+        assert_eq!(dev["plugins"]["updater"]["endpoints"], serde_json::json!([]));
+        assert_eq!(dev["bundle"]["createUpdaterArtifacts"], false);
     }
 
     #[test]
@@ -4171,26 +4401,231 @@ session-recorded"), Some("phone device=desktop"),
         assert_eq!(p.bailout_used_date.as_deref(), Some("2026-11-03"));
     }
 
+    /// Honest minutes: the end record says when this PC started enforcing and how
+    /// long it really locked (awake), for its sessionDevices row. Asleep is not
+    /// locked; a voided session was locked all the same.
     #[test]
-    fn remote_stop_is_ignored_only_while_armed() {
-        assert_eq!(enforcement_decision(false, true, true, false), EnforcementDecision::IgnoreRemoteStop);
-        assert_eq!(enforcement_decision(false, true, true, true), EnforcementDecision::IgnoreRemoteStop);
-        assert_eq!(enforcement_decision(false, true, false, false), EnforcementDecision::StandDown);
-        assert_eq!(enforcement_decision(false, false, true, true), EnforcementDecision::StandDown);
+    fn a_record_carries_when_this_pc_locked_and_for_how_long() {
+        let t0 = 1_000_000u64;
+        let mut p: LockProfile = serde_json::from_str("{}").unwrap();
+        p.start_session(t0, Some(t0 + 60 * 60_000), None, Some("u1".into()), false, true);
+        p.focus_active = true;
+        p.session_id = Some("s-1".into());
+        let mut now = t0;
+        while now < t0 + 10 * 60_000 {
+            now += 2_000;
+            p.note_clock(now);
+        }
+        // Twenty minutes asleep, then five more awake.
+        now += 20 * 60_000;
+        p.note_clock(now);
+        let wake = now;
+        while now < wake + 5 * 60_000 {
+            now += 2_000;
+            p.note_clock(now);
+        }
+        p.end_session(now);
+        let r = &p.pending_records[0];
+        assert_eq!((r.started_at, r.locked_ms, r.session_id.as_deref()), (Some(t0), 15 * 60_000, Some("s-1")));
+
+        let mut v = profile_with_fuse();
+        v.session_started_at = Some(500);
+        v.session_awake_ms = 7 * 60_000;
+        v.end_session(1_000);
+        assert_eq!((v.pending_records[0].minutes, v.pending_records[0].locked_ms), (0, 7 * 60_000));
+        assert_eq!(v.pending_records[0].started_at, Some(500));
+        // A record saved by an older build reads with neither.
+        let old: super::SessionRecord = serde_json::from_str(r#"{"ended_at":1,"minutes":2,"status":"completed","objective":"","uid":null}"#).unwrap();
+        assert_eq!((old.started_at, old.locked_ms), (None, 0));
+    }
+
+    /// The screen says "break" now (1.4, as Android 0.6), but what is stored and
+    /// logged keeps its old names: a renamed key would lose a running fuse, today's
+    /// used break, or a history status on update.
+    #[test]
+    fn break_wording_left_stored_names_alone() {
+        let mut p = profile_with_fuse();
+        let saved = serde_json::to_value(&p).unwrap();
+        for key in ["bailout_deadline", "bailout_used_date", "bailout_used_offset_min"] {
+            assert!(saved.get(key).is_some(), "the saved profile lost {key}");
+        }
+        p.end_session(1_000);
+        assert_eq!(p.pending_records[0].status, "bailed-out");
+        for e in ["bailout-armed", "bailout-fired"] {
+            assert!(super::UI_EVENTS.contains(&e), "{e} left the ui-event allowlist");
+        }
+        let reply = serde_json::to_value(crate::heartbeat::SessionReply { active: true, end_time: Some(9), bailout_end: Some(8) }).unwrap();
+        assert_eq!(reply["bailoutEnd"], 8);
+        let src = include_str!("lib.rs");
+        assert!(src.contains(r#"if bailing { "bailout-expired" }"#), "the fuse's stand-down reason was renamed");
     }
 
     #[test]
-    fn remote_arm_is_always_refused() {
-        assert_eq!(enforcement_decision(true, true, false, false), EnforcementDecision::RefuseRemoteArm);
-        assert_eq!(enforcement_decision(true, true, true, true), EnforcementDecision::RefuseRemoteArm);
+    fn remote_stop_is_ignored_only_while_armed() {
+        assert_eq!(enforcement_decision(false, true, true, false, false), EnforcementDecision::IgnoreRemoteStop);
+        assert_eq!(enforcement_decision(false, true, true, true, false), EnforcementDecision::IgnoreRemoteStop);
+        assert_eq!(enforcement_decision(false, true, false, false, false), EnforcementDecision::StandDown);
+        assert_eq!(enforcement_decision(false, false, true, true, false), EnforcementDecision::StandDown);
+    }
+
+    #[test]
+    fn remote_arm_arms_an_idle_pc_unless_disarmed() {
+        // desktop-sync: another device's session locks this PC too.
+        assert_eq!(enforcement_decision(true, true, false, false, false), EnforcementDecision::Arm);
+        // An emergency disarm stays in force here (decision 5).
+        assert_eq!(enforcement_decision(true, true, false, false, true), EnforcementDecision::RefuseRemoteArm);
+        // A session already armed here runs to its own end.
+        assert_eq!(enforcement_decision(true, true, true, false, false), EnforcementDecision::IgnoreRemoteArm);
+        assert_eq!(enforcement_decision(true, true, true, true, true), EnforcementDecision::IgnoreRemoteArm);
+    }
+
+    /// A remote arm never lifts the disarm latch: only a local start does.
+    #[test]
+    fn only_a_local_start_lifts_the_disarm_latch() {
+        let src = include_str!("lib.rs").replace("\r\n", "\n");
+        let at = src.find("fn update_enforcement(").unwrap();
+        let body = &src[at..at + src[at..].find("\n}\n").unwrap()];
+        assert!(body.contains("if !remote && profile.disarm_latch {"));
+        assert!(body.contains("let follows = remote || follower.unwrap_or(false);"));
+        assert!(body.contains("profile.session_follower = follows;"));
+    }
+
+    #[test]
+    fn a_followed_session_is_recorded_as_followed_with_its_id() {
+        let mut p: LockProfile = serde_json::from_str("{}").unwrap();
+        p.focus_active = true;
+        p.start_session(0, Some(25 * 60_000), Some("Write".into()), Some("uid1".into()), false, false);
+        p.session_id = Some("s-1".into());
+        p.session_follower = true;
+        p.session_awake_ms = 25 * 60_000;
+        p.end_session(25 * 60_000);
+        let r = p.pending_records.last().unwrap();
+        assert_eq!(r.session_id.as_deref(), Some("s-1"));
+        assert!(r.follower);
+        assert!(p.session_id.is_none() && !p.session_follower);
+        // The next session starts with neither.
+        p.focus_active = true;
+        p.start_session(30 * 60_000, Some(60 * 60_000), None, None, false, false);
+        assert!(p.session_id.is_none() && !p.session_follower);
+    }
+
+    /// A 10:30 pm to 7 am night lock from the phone, armed here at 0.
+    fn night_lock() -> LockProfile {
+        let end = super::integrity::session_end(0, Some(510 * 60_000), Some(510), true).unwrap();
+        let mut p: LockProfile = serde_json::from_str("{}").unwrap();
+        p.focus_active = true;
+        p.start_session(0, Some(end), None, Some("uid1".into()), false, false);
+        p.session_id = Some("phone-night".into());
+        p.session_follower = true;
+        p.session_scheduled = true;
+        p
+    }
+
+    #[test]
+    fn a_night_lock_from_the_phone_holds_all_night() {
+        let mut p = night_lock();
+        assert_eq!(p.session_end_time, Some(510 * 60_000));
+        // Past the old 240-minute cap, and one minute before 7 am: still locked, and no stop is taken.
+        for min in [240, 241, 509] {
+            assert!(super::integrity::local_stop(&p, min * 60_000).is_err(), "{min} min");
+        }
+        // The app restarted at 4 am: the restored lock stands, to the same end.
+        let mut r: LockProfile = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
+        assert!(super::integrity::settle_restored(&mut r, 330 * 60_000).is_empty());
+        assert!(r.focus_active && r.session_follower && r.session_scheduled);
+        assert_eq!(r.session_end_time, Some(510 * 60_000));
+        // 7 am: it ends, completed, and the phone's to record.
+        p.session_awake_ms = 510 * 60_000;
+        p.end_session(510 * 60_000);
+        let rec = p.pending_records.last().unwrap();
+        assert_eq!((rec.status.as_str(), rec.minutes, rec.follower, rec.scheduled), ("completed", 510, true, true));
+        // The next one is the user's own again.
+        assert!(!p.session_scheduled);
+        // Its record survives a restart too.
+        assert!(super::integrity::settle_restored(&mut p, 511 * 60_000).is_empty());
+        assert_eq!(p.pending_records.len(), 1);
+    }
+
+    /// The dashboard says "started on your other device" from session_follower:
+    /// not for a session this PC started and picked up again after a restart.
+    #[test]
+    fn this_pcs_own_session_is_still_its_own_after_a_restart() {
+        let mut p = night_lock();
+        p.start_session(0, Some(25 * 60_000), None, Some("uid1".into()), false, false);
+        p.session_id = Some("mine".into());
+        let mut r: LockProfile = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
+        assert!(super::integrity::settle_restored(&mut r, 10 * 60_000).is_empty());
+        assert!(r.focus_active && !r.session_follower);
+        assert_eq!(r.session_id.as_deref(), Some("mine"));
+        // The state file lost, and the session taken back from the server: its own too.
+        let mut q: LockProfile = serde_json::from_str("{}").unwrap();
+        q.session_follower = true;
+        let server = super::integrity::ServerSession {
+            started_at: 0,
+            end_time: 25 * 60_000,
+            objective: None,
+            uid: Some("uid1".into()),
+        };
+        super::integrity::rearm_from_server(&mut q, &server, 10 * 60_000).unwrap();
+        assert!(q.focus_active && !q.session_follower);
+    }
+
+    #[test]
+    fn a_state_file_from_a_build_with_the_cap_still_reads() {
+        let p: LockProfile = serde_json::from_str(
+            r#"{"capped_session":{"id":"phone-s1","requested_end":5},"session_requested_end":5}"#,
+        )
+        .unwrap();
+        assert!(!p.focus_active);
+    }
+
+    #[test]
+    fn lockdown_comes_on_only_for_a_session_the_mirror_armed() {
+        let mut p: LockProfile = serde_json::from_str("{}").unwrap();
+        assert!(!p.lock_down_followed(), "nothing running");
+        p.focus_active = true;
+        p.start_session(0, Some(25 * 60_000), None, None, false, false);
+        assert!(!p.lock_down_followed(), "a session started or joined here keeps the start's choice");
+        assert!(!p.browser_lockdown && !p.session_blocks_sites);
+        p.session_remote_armed = true;
+        assert!(p.lock_down_followed());
+        assert!(p.browser_lockdown && p.session_blocks_sites);
+        // It survives a relaunch, and ends with the session.
+        let mut q: LockProfile = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
+        assert!(q.browser_lockdown && q.session_remote_armed);
+        q.end_session(25 * 60_000);
+        assert!(!q.browser_lockdown && !q.session_blocks_sites && !q.session_remote_armed);
+        // A next session starts without it.
+        q.focus_active = true;
+        q.session_remote_armed = true;
+        q.start_session(30 * 60_000, Some(60 * 60_000), None, None, false, false);
+        assert!(!q.session_remote_armed);
+    }
+
+    #[test]
+    fn update_enforcement_marks_a_mirror_arm() {
+        let src = include_str!("lib.rs").replace("\r\n", "\n");
+        let at = src.find("fn update_enforcement(").unwrap();
+        let body = &src[at..at + src[at..].find("\n}\n").unwrap()];
+        assert!(body.contains("profile.session_remote_armed = remote;"));
+        assert!(src.contains("follow_lockdown, set_close_to_tray"));
+    }
+
+    #[test]
+    fn a_record_from_an_older_build_reads_as_this_pcs_own() {
+        let r: super::SessionRecord = serde_json::from_str(
+            r#"{"ended_at":1,"minutes":5,"status":"completed","objective":"x","uid":"u"}"#,
+        )
+        .unwrap();
+        assert!(r.session_id.is_none() && !r.follower);
     }
 
     #[test]
     fn local_arm_refused_only_over_a_burning_fuse() {
-        assert_eq!(enforcement_decision(true, false, true, true), EnforcementDecision::RefuseArmDuringFuse);
-        assert_eq!(enforcement_decision(true, false, true, false), EnforcementDecision::Arm);
+        assert_eq!(enforcement_decision(true, false, true, true, false), EnforcementDecision::RefuseArmDuringFuse);
+        assert_eq!(enforcement_decision(true, false, true, false, false), EnforcementDecision::Arm);
         // A stale fuse with no session behind it: arm clears it.
-        assert_eq!(enforcement_decision(true, false, false, true), EnforcementDecision::Arm);
+        assert_eq!(enforcement_decision(true, false, false, true, false), EnforcementDecision::Arm);
     }
 
     #[test]

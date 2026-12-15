@@ -104,11 +104,11 @@ export function CompanionSettings({ userId }: { userId: string }) {
     <section className="bg-surface border-1 border-ink p-6 rounded-2xl shadow-[shadow:var(--shadow-2)]">
       <div className="flex items-center gap-3 mb-4">
         <Bird size={18} className="text-ink" />
-        <h2 className="text-[10px] font-black label-plain tracking-[0.2em] text-ink/30">Parrot companion</h2>
+        <h2 className="text-[10px] font-black label-plain tracking-[0.2em] text-ink/30">L.White, parrot companion</h2>
       </div>
       <div className="flex items-center justify-between">
         <div>
-          <p className="text-sm font-black text-ink label-plain tracking-tight">Show the parrot</p>
+          <p className="text-sm font-black text-ink label-plain tracking-tight">Show L.White</p>
           <p className="text-[9px] font-bold text-ink/40 mt-1">
             It walks along the bottom of your screen, naps during sessions and sometimes suggests one
           </p>
@@ -117,7 +117,7 @@ export function CompanionSettings({ userId }: { userId: string }) {
           onClick={() => void writeCompanionSettings(userId, { enabled: !settings.enabled })}
           role="switch"
           aria-checked={settings.enabled}
-          aria-label="Show the parrot"
+          aria-label="Show L.White"
           style={{
             position: "relative",
             display: "inline-flex",
@@ -149,8 +149,8 @@ export function CompanionSettings({ userId }: { userId: string }) {
         </button>
       </div>
       <p className="text-[9px] font-bold text-ink/40 mt-3">
-        On by default. Whether it shows, how often it suggests a session and its quiet hours are saved to your
-        Lock-In account, so they follow you to other PCs.
+        On by default. Whether it shows is shared with your phone through your Lock-In account. How often it suggests a
+        session and its quiet hours are saved there too, so they follow you to other PCs.
       </p>
       {settings.enabled && (
         <div className="mt-5 flex flex-col gap-3">

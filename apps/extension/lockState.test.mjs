@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { isLocked } from "./lockState.js";
-import { buildRules, SESSION_RULE_ID, PERMANENT_RULE_ID } from "./dnrRules.js";
+import { buildRules, SESSION_RULE_ID, PERMANENT_RULE_ID, SIGN_IN_ALLOW_RULE_ID } from "./dnrRules.js";
 
 const SITES = ["youtube.com"];
 const ids = (state, now, permanentSites = []) =>
@@ -10,7 +10,7 @@ const ids = (state, now, permanentSites = []) =>
 test("a running session locks and installs the session rule", () => {
   const state = { focusActive: true, sessionEndTime: 2_000 };
   assert.equal(isLocked(state, 1_000), true);
-  assert.deepEqual(ids(state, 1_000), [SESSION_RULE_ID]);
+  assert.deepEqual(ids(state, 1_000), [SESSION_RULE_ID, SIGN_IN_ALLOW_RULE_ID]); // 1.3.3: YouTube blocked brings the sign-in allow rule
 });
 
 test("session ended, offline: nothing arrives from Firebase, and the clock alone clears it", () => {

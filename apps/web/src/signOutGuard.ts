@@ -4,7 +4,7 @@
  * account to record the session's end to, emptied the dashboard snapshot, and
  * on 2026-11-23 left the WebView unable to sync until its profile was reset.
  */
-export const SIGN_OUT_DURING_SESSION = "End the session or Bail out first";
+export const SIGN_OUT_DURING_SESSION = "End the session or take a break first";
 
 export function signOutAllowed(sessionActive: boolean): boolean {
   return !sessionActive;

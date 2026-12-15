@@ -1,7 +1,7 @@
 import { initializeApp } from "firebase/app";
 import { getDatabase, ref, onValue, update, set, forceWebSockets } from "firebase/database";
 import { getAuth, onAuthStateChanged, signOut } from "firebase/auth/web-extension";
-import { buildRules, sameRules } from "./dnrRules.js";
+import { buildRules, sameRules, signInHopAllowed } from "./dnrRules.js";
 import { withMirrors, archivePattern, archiveRules } from "./mirrors.js";
 import MIRRORS from "./mirrors.json";
 import { browserFromBrands, BEAT_URL, beatBody, WINDOW_TYPES, oneAtATime, soon } from "./beat.js";
@@ -10,6 +10,8 @@ import { nextHold, holdUntil, nextDesktopHold, laterHoldUntil } from "./sessionH
 import { sessionSiteList, permanentSiteList, freezeSessionSites, effectiveSites } from "./sessionSites.js";
 import { guardInputsKey } from "./guardInputs.js";
 import { makeBadge } from "./badge.js";
+import { USER_PATHS, createUserSnapshot } from "./userPaths.js";
+import { withLocalSessionTimes } from "./serverClock.js";
 
 // ─── Firebase Config ──────────────────────────────────────────────────────────
 const firebaseConfig = {
@@ -29,6 +31,16 @@ const app = initializeApp(firebaseConfig);
 // key inside the config object is not a FirebaseOptions field and does nothing.
 forceWebSockets();
 const db = getDatabase(app);
+// Firebase's estimate of server time minus this PC's clock (desktop-sync).
+// sessionState's times are server time; serverClock.js turns them into this
+// PC's clock as each snapshot comes in, so a fast or slow laptop clock neither
+// ends a session early nor holds it late. Set from the connection handshake,
+// before any data arrives.
+let serverOffsetMs = 0;
+onValue(ref(db, ".info/serverTimeOffset"), (s) => {
+  const v = s.val();
+  if (typeof v === "number" && Number.isFinite(v)) serverOffsetMs = v;
+});
 const auth = getAuth(app);
 
 // A null user is not a sign-out. Auth can report none while the worker wakes or
@@ -202,65 +214,82 @@ function startLockInSession(uid) {
   //    person to start a session set everyone's blocklist — and is now locked
   //    in the rules. The session blocklist comes from this user's own
   //    sessionState, which arrives in this same snapshot.
-  const userRef = ref(db, `users/${activeUid}`);
-  userUnsub = onValue(userRef, (snapshot) => {
-    const data = snapshot.val();
+  //    desktop-sync: one listener per path Web Guard reads (userPaths.js),
+  //    put back together into the same users/{id} shape, instead of the whole
+  //    node with its history, devices and friends.
+  const snapshot = createUserSnapshot((data) => onUserData(uid, data));
+  const unsubs = USER_PATHS.map((path) =>
+    onValue(ref(db, `users/${activeUid}/${path}`), (s) => snapshot.set(path, s.val()))
+  );
+  userUnsub = () => {
+    snapshot.stop();
+    unsubs.forEach((off) => off());
+  };
+}
 
-    // No profile: the account was deleted, or it was never provisioned.
-    // Find out which before doing anything, and write nothing meanwhile.
-    if (!data?.config) {
-      handleMissingProfile(uid);
-      return;
-    }
+/** What a users/{uid} snapshot (as userPaths.js rebuilds it) means for blocking. */
+function onUserData(uid, data) {
+  if (activeUid !== uid) return;
 
-    // Profile confirmed by the server — only now start writing heartbeats.
-    if (!profileConfirmed) {
-      profileConfirmed = true;
-      pulseHeartbeat();
-      heartbeatInterval = setInterval(pulseHeartbeat, 30000);
-    }
+  // No profile: the account was deleted, or it was never provisioned.
+  // Find out which before doing anything, and write nothing meanwhile.
+  if (!data?.config) {
+    handleMissingProfile(uid);
+    return;
+  }
 
-    // A write elsewhere under users/{uid} changes nothing here (guardInputs.js).
-    const inputs = guardInputsKey(data);
-    if (inputs === lastInputs) return;
-    lastInputs = inputs;
+  // From here on every time is this PC's clock (serverClock.js).
+  data = withLocalSessionTimes(data, serverOffsetMs);
 
-    unlockExpiry =
-      typeof data.emergencyUnlock?.expiry === "number" ? data.emergencyUnlock.expiry : null;
-    manualLock = data.isLocked === true;
-    focusActive = data.config?.focusActive === true;
-    sessionEndTime =
-      typeof data.sessionState?.endTime === "number" ? data.sessionState.endTime : null;
-    sessionHold = nextHold(sessionHold, data, Date.now());
+  // Profile confirmed by the server — only now start writing heartbeats.
+  if (!profileConfirmed) {
+    profileConfirmed = true;
+    pulseHeartbeat();
+    heartbeatInterval = setInterval(pulseHeartbeat, 30000);
+  }
 
-    // DEFAULT_BLOCKS + customBlocks - removedDefaults, plus the session's own
-    // blockedUrls, and while a session runs, everything it started with
-    // (sessionSites.js has the rules and their tests).
-    activeDynamicBlacklist = sessionSiteList(BLOCKED_DOMAINS, data);
-    permanentBlocklist = permanentSiteList(data);
-    frozenSession = freezeSessionSites(
-      frozenSession,
-      { sites: activeDynamicBlacklist, permanent: permanentBlocklist },
-      heldSession(),
-      Date.now()
-    );
+  // A write elsewhere under users/{uid} changes nothing here (guardInputs.js).
+  // 1.3.2 T9; kept with desktop-sync's per-path listeners, where it still
+  // drops the repeat snapshots a rewrite of the same values raises.
+  const inputs = guardInputsKey(data);
+  if (inputs === lastInputs) return;
+  lastInputs = inputs;
 
-    // Mirror to disk so an eviction does not lose it.
-    storedUid = activeUid;
-    persistGuardState();
-    applyRules();
+  unlockExpiry =
+    typeof data.emergencyUnlock?.expiry === "number" ? data.emergencyUnlock.expiry : null;
+  manualLock = data.isLocked === true;
+  focusActive = data.config?.focusActive === true;
+  sessionEndTime =
+    typeof data.sessionState?.endTime === "number" ? data.sessionState.endTime : null;
+  sessionHold = nextHold(sessionHold, data, Date.now());
 
-    console.log(
-      "[Lock-In] Session state -> locked:", isLockedNow(),
-      "| session ends:", sessionEndTime ? new Date(sessionEndTime).toISOString() : "none",
-      "| blocks:", activeDynamicBlacklist.length
-    );
-    console.log("[Blocker] Full active list:", activeDynamicBlacklist);
-    updateBadge();
-    // Tell the desktop app at once: a session starting is when it checks every
-    // browser, and a check-in from before it may be about to go stale.
-    beatShortly();
-  });
+  // DEFAULT_BLOCKS + customBlocks - removedDefaults, plus the session's own
+  // blockedUrls, and while a session runs, everything it started with
+  // (sessionSites.js has the rules and their tests).
+  activeDynamicBlacklist = sessionSiteList(BLOCKED_DOMAINS, data);
+  permanentBlocklist = permanentSiteList(data);
+  frozenSession = freezeSessionSites(
+    frozenSession,
+    { sites: activeDynamicBlacklist, permanent: permanentBlocklist },
+    heldSession(),
+    Date.now()
+  );
+
+  // Mirror to disk so an eviction does not lose it.
+  storedUid = activeUid;
+  persistGuardState();
+  applyRules();
+
+  console.log(
+    "[Lock-In] Session state -> locked:", isLockedNow(),
+    "| session ends:", sessionEndTime ? new Date(sessionEndTime).toISOString() : "none",
+    "| blocks:", activeDynamicBlacklist.length
+  );
+  console.log("[Blocker] Full active list:", activeDynamicBlacklist);
+  updateBadge();
+  // Tell the desktop app at once: a session starting is when it checks every
+  // browser, and a check-in from before it may be about to go stale.
+  beatShortly();
 }
 
 // Called when users/{uid} has no config. Distinguishes a deleted account from
@@ -592,13 +621,17 @@ function guardNavigation(tabId, url) {
   if (!url) return;
   try {
     const lists = enforcedLists();
+    const locked = isLockedNow();
+    // Google's sign-in step on accounts.youtube.com/accounts/ (the allow rule's
+    // twin, dnrRules.js). Not when a list enforced now names that host itself.
+    if (signInHopAllowed(url, [...lists.permanent, ...(locked ? lists.sites : [])])) return;
     // Always block permanent sites
     if (isBlockedWithMirrors(url, lists.permanent)) {
       chrome.tabs.update(tabId, { url: getBlockUrl() });
       return;
     }
     // Block session sites only when locked
-    if (isLockedNow() && isBlockedWithMirrors(url, lists.sites)) {
+    if (locked && isBlockedWithMirrors(url, lists.sites)) {
       chrome.tabs.update(tabId, { url: getBlockUrl() });
     }
   } catch (_) {}

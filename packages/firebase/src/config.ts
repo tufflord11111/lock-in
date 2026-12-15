@@ -7,6 +7,7 @@ import {
   inMemoryPersistence,
 } from "firebase/auth";
 import { forceWebSockets, getDatabase } from "firebase/database";
+import { getFunctions } from "firebase/functions";
 
 const firebaseConfig = {
   apiKey: "AIzaSyAmN21K_oWOUX2XZKkYJEFsDs1pmb7o17k",
@@ -49,3 +50,7 @@ export { auth };
 // allows wss:// to every host in the region. Must run before getDatabase().
 forceWebSockets();
 export const db = getDatabase(app);
+
+// Lock-In Pro's callables (createCheckoutSession, createPortalSession) live in
+// asia-southeast1, beside the database.
+export const functions = getFunctions(app, "asia-southeast1");

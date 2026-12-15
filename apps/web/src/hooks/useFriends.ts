@@ -1,5 +1,6 @@
 import { db } from "@lock-in/firebase";
 import { ref, get, set, update, remove, serverTimestamp } from "firebase/database";
+import { friendKeys, removeFriendUpdates } from "./pack";
 import { VERIFY_FIRST, friendRequestWrite, isPermissionDenied } from "./b2";
 
 /**
@@ -81,7 +82,12 @@ export function useFriends(currentUserId: string) {
     await sendFriendRequest(currentUserId, uid);
   };
 
-  /** Add back someone who added you: your entry, and their request goes, together. */
+  /**
+   * Add back someone who added you: your entry, and their request goes,
+   * together. Then a request back: they can't read either of those, and it is
+   * what their Pack hears at once (listenAgain.ts). It asks them nothing, since
+   * they have added you already, and their Pack clears it.
+   */
   const addBack = async (fromUid: string): Promise<void> => {
     if (!currentUserId) throw new Error("User not authenticated");
     try {
@@ -93,11 +99,19 @@ export function useFriends(currentUserId: string) {
       if (isPermissionDenied(err)) throw new FriendAddError("unverified", VERIFY_FIRST);
       throw err;
     }
+    await sendFriendRequest(currentUserId, fromUid);
   };
 
   /** Dismiss a request without adding back. */
   const dismissRequest = (fromUid: string): Promise<void> =>
     remove(ref(db, `friendRequests/${currentUserId}/${fromUid}`));
 
-  return { addFriend, addBack, dismissRequest };
+  /** Out of each other's Pack, with any request between you (SYNC_SPEC 5 of the laptop's list). */
+  const removeFriend = async (uid: string): Promise<void> => {
+    if (!currentUserId) throw new Error("User not authenticated");
+    const keys = friendKeys((await get(ref(db, `users/${currentUserId}/friends`))).val());
+    await update(ref(db), removeFriendUpdates(currentUserId, uid, keys[uid] ?? uid));
+  };
+
+  return { addFriend, addBack, dismissRequest, removeFriend };
 }

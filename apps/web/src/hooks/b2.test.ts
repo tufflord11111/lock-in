@@ -16,7 +16,9 @@ const denied = Object.assign(new Error("PERMISSION_DENIED: Permission denied"), 
 describe("item 1: sessions this build starts are guarded, and their ends get through", () => {
   it("the start write stamps guard: 2", () => {
     expect(SESSION_GUARD).toBe(2);
-    expect(src("./useFocusSession.ts")).toMatch(/isActive: true,\n\s+guard: SESSION_GUARD,/);
+    // desktop-sync: the start state is built in sync.ts, and the start writes it.
+    expect(src("./sync.ts")).toMatch(/isActive: true,\n\s+guard: SESSION_GUARD,/);
+    expect(src("./useFocusSession.ts")).toMatch(/const proposed = buildStartState\(/);
   });
 
   it("knows a guarded session the rules still hold, as the rules do", () => {
@@ -63,7 +65,9 @@ describe("item 1: sessions this build starts are guarded, and their ends get thr
   it("Bail out writes the fuse's end in server time", () => {
     expect(bailoutEndFor(T + 5 * MIN, -1500)).toBe(T + 5 * MIN - 1500);
     const b = src("../components/BailOut.tsx");
-    expect(b).toContain("sessionState/bailoutEnd");
+    // desktop-sync: bailoutEnd goes out with bailoutBy, in one update of sessionState.
+    expect(b).toContain("ref(db, `users/${uid}/sessionState`)");
+    expect(b).toContain("await update(at, { bailoutEnd, bailoutBy });");
     expect(b).toContain("bailoutEndFor(res.deadline, serverOffset())");
   });
 });
@@ -88,7 +92,7 @@ describe("item 2: presence for friends who added you, and friend requests", () =
     expect(p).toContain("PACK_TEXT.request(");
     expect(p).toMatch(/friendRequests\/\$\{userId\}/);
     // A refused presence read is "waiting", not "offline".
-    expect(p).toMatch(/waiting\[fId\] = true/);
+    expect(p).toMatch(/waiting\[id\] = true/);
   });
 
   it("the invite link carries no uid", () => {
@@ -113,7 +117,8 @@ describe("item 3 (M6): nothing of the account is left on this PC after sign-out 
     expect(a).toMatch(/const logout = async \(\) => \{\n\s+try \{\n\s+await forgetAccountLocally\(\);/);
     const d = src("../components/DeleteAccountButton.tsx");
     expect(d).toContain("await forgetAccountLocally(userId)");
-    expect(d.indexOf("await forgetAccountLocally(userId)")).toBeLessThan(d.indexOf("await removeAuthUser()"));
+    // Inside deleteData, which deleteAccountFlow always runs before deleteAuth.
+    expect(d.indexOf("await forgetAccountLocally(userId)")).toBeLessThan(d.indexOf("deleteAuth: () => deleteUser(current)"));
   });
 });
 
@@ -139,7 +144,7 @@ describe("item 4 (L3): what friends see is always a handle", () => {
 
 describe("item 5 (L4): Delete account", () => {
   it("is refused during a live guarded session, with the text", () => {
-    expect(DELETE_DURING_SESSION).toBe("Finish or bail out of your session before deleting your account.");
+    expect(DELETE_DURING_SESSION).toBe("Finish your session or take a break before deleting your account.");
     expect(src("../components/DeleteAccountButton.tsx")).toContain("DELETE_DURING_SESSION");
   });
 
@@ -153,7 +158,13 @@ describe("item 5 (L4): Delete account", () => {
 
   it("cancels presence's onDisconnect, then cleans up, then deletes", () => {
     const d = src("../components/DeleteAccountButton.tsx");
-    const cancel = d.indexOf(".cancel()");
+    const cancel = d.indexOf("await stopPresence(userId)");
+    // It cancels this PC's own row, after everything that writes by itself is stopped.
+    const p = src("./usePresence.ts");
+    const stop = p.slice(p.indexOf("export async function stopPresence"));
+    expect(stop.indexOf("setClosing(userId)")).toBeGreaterThan(-1);
+    expect(stop.indexOf(".cancel()")).toBeGreaterThan(stop.indexOf("setClosing(userId)"));
+    expect(src("./usePackSync.ts")).toContain("isClosing(uid)");
     const cleanup = d.indexOf("deleteCleanupUpdates(");
     const del = d.indexOf("[`users/${userId}`]: null");
     expect(cancel).toBeGreaterThan(-1);

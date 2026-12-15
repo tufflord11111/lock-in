@@ -29,8 +29,8 @@ describe("L7: the main window acts on enforcer-stood-down only when Rust agrees"
 
 describe("H2: Rust's refusal to end a running session is recognised", () => {
   it("knows the refusal", () => {
-    expect(isSessionRunningRefusal("A session is running. Use Bail out to end it early.")).toBe(true);
-    expect(isSessionRunningRefusal(new Error("A session is running. Use Bail out to end it early."))).toBe(true);
+    expect(isSessionRunningRefusal("A session is running. Take a break to end it early.")).toBe(true);
+    expect(isSessionRunningRefusal(new Error("A session is running. Take a break to end it early."))).toBe(true);
   });
   it("treats anything else as an engine failure", () => {
     expect(isSessionRunningRefusal("Mutex lock failed: poisoned")).toBe(false);

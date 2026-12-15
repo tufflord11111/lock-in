@@ -141,16 +141,20 @@ fn h2_clear_all_blocks_that_ends_a_session_records_it_aborted() {
 #[test]
 fn h2_the_deadline_is_capped_to_the_planned_duration() {
     // A webview asking for ten hours on a 25-minute session gets 25 minutes.
-    assert_eq!(session_end(T0, Some(T0 + 600 * MIN), Some(25)).unwrap(), T0 + 25 * MIN);
+    assert_eq!(session_end(T0, Some(T0 + 600 * MIN), Some(25), false).unwrap(), T0 + 25 * MIN);
     // A shorter deadline than planned is kept.
-    assert_eq!(session_end(T0, Some(T0 + 10 * MIN), Some(25)).unwrap(), T0 + 10 * MIN);
+    assert_eq!(session_end(T0, Some(T0 + 10 * MIN), Some(25), false).unwrap(), T0 + 10 * MIN);
     // A plan is required, and bounded.
-    assert!(session_end(T0, Some(T0 + 25 * MIN), None).is_err());
-    assert!(session_end(T0, Some(T0 + 25 * MIN), Some(0)).is_err());
-    assert!(session_end(T0, Some(T0 + 600 * MIN), Some(600)).is_err());
+    assert!(session_end(T0, Some(T0 + 25 * MIN), None, false).is_err());
+    assert!(session_end(T0, Some(T0 + 25 * MIN), Some(0), false).is_err());
+    assert!(session_end(T0, Some(T0 + 600 * MIN), Some(600), false).is_err());
     // Past or missing deadlines are still refused.
-    assert!(session_end(T0, Some(T0), Some(25)).is_err());
-    assert!(session_end(T0, None, Some(25)).is_err());
+    assert!(session_end(T0, Some(T0), Some(25), false).is_err());
+    assert!(session_end(T0, None, Some(25), false).is_err());
+    // Another device's session keeps its own end, up to what the rules take.
+    assert_eq!(session_end(T0, Some(T0 + 600 * MIN), Some(600), true).unwrap(), T0 + 600 * MIN);
+    assert_eq!(session_end(T0, Some(T0 + 1455 * MIN), Some(1455), true).unwrap(), T0 + 1455 * MIN);
+    assert!(session_end(T0, Some(T0 + 1456 * MIN), Some(1456), true).is_err());
 }
 
 #[test]
@@ -282,6 +286,11 @@ fn m7_malformed_history_records_are_dropped() {
         status: status.into(),
         objective: "x".into(),
         uid: Some("uid1".into()),
+        session_id: None,
+        follower: false,
+        scheduled: false,
+        started_at: None,
+        locked_ms: 0,
     };
     let mut p = idle();
     p.pending_records = vec![
@@ -346,10 +355,10 @@ fn m6_delete_account_forgets_this_accounts_lists_and_records() {
     p.exe_pending = set(&["steam"]);
     p.permanent_pending = set(&["roblox"]);
     p.pending_records.push(SessionRecord {
-        ended_at: T0 - MIN, minutes: 5, status: "completed".into(), objective: "Other's".into(), uid: Some("uid2".into()),
+        ended_at: T0 - MIN, minutes: 5, status: "completed".into(), objective: "Other's".into(), uid: Some("uid2".into()), session_id: None, follower: false, scheduled: false, started_at: None, locked_ms: 0,
     });
     p.pending_records.push(SessionRecord {
-        ended_at: T0 + 25 * MIN, minutes: 25, status: "completed".into(), objective: "Write".into(), uid: Some("uid1".into()),
+        ended_at: T0 + 25 * MIN, minutes: 25, status: "completed".into(), objective: "Write".into(), uid: Some("uid1".into()), session_id: None, follower: false, scheduled: false, started_at: None, locked_ms: 0,
     });
     forget_account(&mut p, "uid1", T0 + 30 * MIN).unwrap();
     assert!(p.exe_approved.is_empty() && p.exe_blacklist.is_empty() && p.exe_pending.is_empty());
@@ -476,4 +485,16 @@ fn l1_reject_drops_only_the_names_shown() {
     assert_eq!(p.exe_pending, set(&["evil"]));
     assert_eq!(reject_pending_permanent(&mut p, &s(&["roblox"])), 1);
     assert_eq!(p.permanent_pending, set(&["evil2"]));
+}
+
+#[test]
+fn desktop_sync_session_ids_are_kept_only_when_safe() {
+    assert_eq!(sanitize_session_id("s-1_ab").as_deref(), Some("s-1_ab"));
+    let uuid = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    assert_eq!(sanitize_session_id(uuid).as_deref(), Some(uuid));
+    assert_eq!(sanitize_session_id(""), None);
+    assert_eq!(sanitize_session_id(&"a".repeat(65)), None);
+    assert_eq!(sanitize_session_id("a/b"), None);
+    assert_eq!(sanitize_session_id("line
+break"), None);
 }
