@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <!-- The card is a layer under the content, not the root's background: some launcher themes clear that. -->
+    <ImageView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_card" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:padding="12dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            android:gravity="center_vertical" android:orientation="horizontal">
+            <ImageView android:id="@+id/widget_parrot" android:layout_width="52dp" android:layout_height="52dp"
+            android:importantForAccessibility="no" android:scaleType="fitCenter" android:src="@drawable/widget_parrot" />
+            <FrameLayout android:layout_width="10dp" android:layout_height="1dp" />
+        <ViewFlipper android:id="@+id/widget_flipper" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:autoStart="true" android:flipInterval="180000"
+            android:inAnimation="@android:anim/fade_in" android:outAnimation="@android:anim/fade_out">
+            <include layout="@layout/widget_panel_today" />
+            <include layout="@layout/widget_panel_streak" />
+            <include layout="@layout/widget_panel_week" />
+        </ViewFlipper>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+            <TextView android:id="@+id/widget_week" android:layout_height="19dp"
+        android:fontFamily="@font/patrick_hand_regular" android:maxLines="1" android:ellipsize="end" android:text="This week: 2 of 5 sessions"
+        android:textColor="@color/widget_secondary" android:textSize="13sp"
+                android:autoSizeTextType="uniform" android:autoSizeMinTextSize="8sp" android:autoSizeMaxTextSize="13sp" android:autoSizeStepGranularity="1sp" android:layout_width="0dp" android:layout_weight="1"/>
+            <TextView android:id="@+id/widget_next" android:layout_height="wrap_content"
+        android:fontFamily="@font/patrick_hand_regular" android:maxLines="1" android:ellipsize="end" android:text="Next: Mon 9:00 am"
+        android:textColor="@color/widget_label" android:textSize="13sp" android:layout_width="wrap_content" android:layout_marginStart="8dp"/>
+        </LinearLayout>
+
+        <FrameLayout android:layout_width="1dp" android:layout_height="6dp" />
+        <TextView android:id="@+id/widget_start" android:layout_width="match_parent" android:layout_height="40dp"
+            android:background="@drawable/widget_pill" android:gravity="center" android:maxLines="1" android:fontFamily="@font/patrick_hand_regular"
+            android:text="Start" android:textColor="@color/widget_on_primary" android:textSize="18sp"
+                android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="18sp" android:autoSizeStepGranularity="1sp"
+            android:contentDescription="Open Lock-In to start a session" />
+    </LinearLayout>
+</FrameLayout>

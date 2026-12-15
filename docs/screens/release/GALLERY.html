@@ -1,0 +1,875 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lock-In Android · screen gallery</title>
+<style>
+  :root { --ink:#1f2a44; --muted:#5b6478; --line:#e3e6ee; --bg:#f6f7fb; --accent:#2f5bd3; --warn:#b4471b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--ink); background:var(--bg); }
+  header { position:sticky; top:0; z-index:5; background:#fff; border-bottom:1px solid var(--line); padding:14px 28px; display:flex; flex-wrap:wrap; gap:8px 24px; align-items:baseline; }
+  header h1 { font-size:18px; margin:0; }
+  header .meta { color:var(--muted); font-size:13px; }
+  header nav { display:flex; gap:6px; flex-wrap:wrap; margin-left:auto; }
+  header nav a { text-decoration:none; color:var(--ink); border:1px solid var(--line); border-radius:999px; padding:4px 12px; font-size:13px; }
+  header nav a span { color:var(--muted); font-variant-numeric:tabular-nums; }
+  header nav a:hover { border-color:var(--accent); color:var(--accent); }
+  main { padding:8px 28px 60px; }
+  section { scroll-margin-top:70px; }
+  h2 { margin:32px 0 2px; font-size:22px; }
+  .flow-note { margin:0 0 16px; color:var(--muted); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:22px; }
+  section.mock h2::after { content:"mockups · not built"; margin-left:10px; font-size:12px; vertical-align:middle; background:#f5c64a; border-radius:999px; padding:3px 10px; }
+  section.mock .card { border:2px dashed #f0923b; }
+  .card { margin:0; background:#fff; border:1px solid var(--line); border-radius:14px; overflow:hidden; display:flex; flex-direction:column; }
+  .thumb { all:unset; cursor:zoom-in; display:block; background:#eef0f5; padding:14px 14px 0; }
+  .thumb img { display:block; width:100%; aspect-ratio:360/740; object-fit:cover; object-position:top; border-radius:10px 10px 0 0; box-shadow:0 0 0 1px rgba(0,0,0,.08); }
+  .thumb:focus-visible { outline:3px solid var(--accent); }
+  figcaption { padding:10px 14px 14px; position:relative; }
+  .num { position:absolute; right:14px; top:11px; color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; }
+  h3 { margin:0 28px 4px 0; font-size:15px; line-height:1.3; }
+  code { display:block; font:12px/1.4 ui-monospace, Consolas, monospace; color:var(--accent); word-break:break-word; }
+  figcaption p { margin:6px 0 0; font-size:13px; color:var(--muted); }
+  .warn { margin-top:8px; color:var(--warn); font-size:12px; font-weight:600; cursor:help; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .chip { font:12px system-ui, sans-serif; border:1px solid var(--line); background:#fff; border-radius:999px; padding:3px 10px; cursor:zoom-in; color:var(--ink); }
+  .chip:hover { border-color:var(--accent); color:var(--accent); }
+  #lb { position:fixed; inset:0; background:rgba(15,20,35,.88); display:none; align-items:center; justify-content:center; z-index:10; flex-direction:column; gap:10px; }
+  #lb.open { display:flex; }
+  #lb img { max-height:calc(100vh - 80px); max-width:92vw; border-radius:12px; background:#fff; }
+  #lb .cap { color:#fff; font-size:14px; }
+  #lb button { position:absolute; top:50%; transform:translateY(-50%); background:rgba(255,255,255,.12); color:#fff; border:0; font-size:28px; width:48px; height:64px; border-radius:10px; cursor:pointer; }
+  #lb .prev { left:18px; } #lb .next { right:18px; }
+  #lb .close { top:24px; right:18px; transform:none; height:48px; font-size:22px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Lock-In Android · screen gallery</h1>
+  <span class="meta">59 screens &amp; states · 129 images · 360 dp phone, text 1.0 (key screens also at 1.3) · light theme · fake data</span>
+  <nav><a href="#Built">Built <span>26</span></a> <a href="#Session">Session <span>20</span></a> <a href="#Account">Account <span>10</span></a> <a href="#Settings">Settings <span>3</span></a></nav>
+</header>
+<main>
+  <section id="Built">
+    <h2>Built</h2>
+    <p class="flow-note">The release build&#x27;s 0.6 screens: billing off (no paywall), device status off (no laptop rows).</p>
+    <div class="grid">
+      <figure class="card" id="b6-parrot-perched">
+        <button class="thumb" data-src="img/b6-parrot-perched--360-1.0.png" data-cap="L.White · perched">
+          <img loading="lazy" src="img/b6-parrot-perched--360-1.0.png" alt="L.White · perched">
+        </button>
+        <figcaption>
+          <div class="num">01</div>
+          <h3>L.White · perched</h3>
+          <code>parrot/LWhite06.kt</code>
+          <p>At rest on Home: feet on the branch&#x27;s top, one canvas for branch, bird and grip.</p>
+          
+          <div class="chips"><button class="chip" data-src="img/b6-parrot-perched--411-2.625.png" data-cap="L.White · perched — 411 dp · 2.625x">411 dp · 2.625x</button><button class="chip" data-src="img/b6-parrot-perched--360-3.0.png" data-cap="L.White · perched — 360 dp · 3.0x">360 dp · 3.0x</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="b6-parrot-drag">
+        <button class="thumb" data-src="img/b6-parrot-drag--360-1.0.png" data-cap="L.White · mid-drag">
+          <img loading="lazy" src="img/b6-parrot-drag--360-1.0.png" alt="L.White · mid-drag">
+        </button>
+        <figcaption>
+          <div class="num">02</div>
+          <h3>L.White · mid-drag</h3>
+          <code>parrot/LWhite06.kt</code>
+          <p>Held and dragged down-left: he follows the finger (graphicsLayer), no branch piece comes with him.</p>
+          
+          <div class="chips"><button class="chip" data-src="img/b6-parrot-drag--411-2.625.png" data-cap="L.White · mid-drag — 411 dp · 2.625x">411 dp · 2.625x</button><button class="chip" data-src="img/b6-parrot-drag--360-3.0.png" data-cap="L.White · mid-drag — 360 dp · 3.0x">360 dp · 3.0x</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="b6-parrot-flyback">
+        <button class="thumb" data-src="img/b6-parrot-flyback--360-1.0.png" data-cap="L.White · flying back">
+          <img loading="lazy" src="img/b6-parrot-flyback--360-1.0.png" alt="L.White · flying back">
+        </button>
+        <figcaption>
+          <div class="num">03</div>
+          <h3>L.White · flying back</h3>
+          <code>parrot/LWhite06.kt</code>
+          <p>Let go: 160 ms into the flight back to his branch.</p>
+          
+          <div class="chips"><button class="chip" data-src="img/b6-parrot-flyback--411-2.625.png" data-cap="L.White · flying back — 411 dp · 2.625x">411 dp · 2.625x</button><button class="chip" data-src="img/b6-parrot-flyback--360-3.0.png" data-cap="L.White · flying back — 360 dp · 3.0x">360 dp · 3.0x</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="b6-parrot-landed">
+        <button class="thumb" data-src="img/b6-parrot-landed--360-1.0.png" data-cap="L.White · landed">
+          <img loading="lazy" src="img/b6-parrot-landed--360-1.0.png" alt="L.White · landed">
+        </button>
+        <figcaption>
+          <div class="num">04</div>
+          <h3>L.White · landed</h3>
+          <code>parrot/LWhite06.kt</code>
+          <p>Two and a half seconds after letting go: back on the branch, feet on its top.</p>
+          
+          <div class="chips"><button class="chip" data-src="img/b6-parrot-landed--411-2.625.png" data-cap="L.White · landed — 411 dp · 2.625x">411 dp · 2.625x</button><button class="chip" data-src="img/b6-parrot-landed--360-3.0.png" data-cap="L.White · landed — 360 dp · 3.0x">360 dp · 3.0x</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="b6-parrot-pet">
+        <button class="thumb" data-src="img/b6-parrot-pet--360-1.0.png" data-cap="L.White · petted">
+          <img loading="lazy" src="img/b6-parrot-pet--360-1.0.png" alt="L.White · petted">
+        </button>
+        <figcaption>
+          <div class="num">05</div>
+          <h3>L.White · petted</h3>
+          <code>parrot/LWhite06.kt</code>
+          <p>Pressed and held on his back, then rubbed: he hops up under the finger, eyes shut, leaning in; hearts rise.</p>
+          
+          <div class="chips"><button class="chip" data-src="img/b6-parrot-pet--411-2.625.png" data-cap="L.White · petted — 411 dp · 2.625x">411 dp · 2.625x</button><button class="chip" data-src="img/b6-parrot-pet--360-3.0.png" data-cap="L.White · petted — 360 dp · 3.0x">360 dp · 3.0x</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="b6-home-new">
+        <button class="thumb" data-src="img/b6-home-new--360-1.0.png" data-cap="Home · new user">
+          <img loading="lazy" src="img/b6-home-new--360-1.0.png" alt="Home · new user">
+        </button>
+        <figcaption>
+          <div class="num">06</div>
+          <h3>Home · new user</h3>
+          <code>main/Home06.kt</code>
+          <p>No tabs yet; the lengths open from the time; device status on, laptop not connected.</p>
+          
+          <div class="chips"><button class="chip" data-src="img/b6-home-new--360-1.3.png" data-cap="Home · new user — text 1.3">text 1.3</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="b6-home-3">
+        <button class="thumb" data-src="img/b6-home-3--360-1.0.png" data-cap="Home · after 3 sessions">
+          <img loading="lazy" src="img/b6-home-3--360-1.0.png" alt="Home · after 3 sessions">
+        </button>
+        <figcaption>
+          <div class="num">07</div>
+          <h3>Home · after 3 sessions</h3>
+          <code>main/Home06.kt</code>
+          <p>All three tabs, Progress just opened (dot and line, once); the streak line at 3 days; laptop online.</p>
+          
+          <div class="chips"><button class="chip" data-src="img/b6-home-3--360-1.3.png" data-cap="Home · after 3 sessions — text 1.3">text 1.3</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="b6-home-nudge">
+        <button class="thumb" data-src="img/b6-home-nudge--360-1.0.png" data-cap="Home · phone-maker nudge">
+          <img loading="lazy" src="img/b6-home-nudge--360-1.0.png" alt="Home · phone-maker nudge">
+        </button>
+        <figcaption>
+          <div class="num">08</div>
+          <h3>Home · phone-maker nudge</h3>
+          <code>main/Home06.kt</code>
+          <p>After session 1 on a phone without the first-run steps (not one of the five brands): once, open or put off; it stays in Settings. (scrolls at this size)</p>
+          
+          <div class="chips"><button class="chip" data-src="img/b6-home-nudge--360-1.3.png" data-cap="Home · phone-maker nudge — text 1.3">text 1.3</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="b6-session">
+        <button class="thumb" data-src="img/b6-session--360-1.0.png" data-cap="Session">
+          <img loading="lazy" src="img/b6-session--360-1.0.png" alt="Session">
+        </button>
+        <figcaption>
+          <div class="num">09</div>
+          <h3>Session</h3>
+          <code>main/Session06.kt</code>
+          <p>L.White asleep on the ring (it flew in right after Lock in), until when, the why, both devices locked, the break as a quiet link.</p>
+          
+          <div class="chips"><button class="chip" data-src="img/b6-session--360-1.3.png" data-cap="Session — text 1.3">text 1.3</button><button class="chip" data-src="img/b6-session--411-2.625.png" data-cap="Session — 411 dp · 2.625x">411 dp · 2.625x</button><button class="chip" data-src="img/b6-session--360-3.0.png" data-cap="Session — 360 dp · 3.0x">360 dp · 3.0x</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="b6-welcome">
+        <button class="thumb" data-src="img/b6-welcome--360-1.0.png" data-cap="Welcome">
+          <img loading="lazy" src="img/b6-welcome--360-1.0.png" alt="Welcome">
+        </button>
+        <figcaption>
+          <div class="num">10</div>
+          <h3>Welcome</h3>
+          <code>onboarding/Onboarding06.kt</code>
+          <p>One lock for both; Google moved behind the quiet link; L.White flies in and lands.</p>
+          
+          <div class="chips"><button class="chip" data-src="img/b6-welcome--360-1.3.png" data-cap="Welcome — text 1.3">text 1.3</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="b6-daily">
+        <button class="thumb" data-src="img/b6-daily--360-1.0.png" data-cap="Daily time">
+          <img loading="lazy" src="img/b6-daily--360-1.0.png" alt="Daily time">
+        </button>
+        <figcaption>
+          <div class="num">11</div>
+          <h3>Daily time</h3>
+          <code>onboarding/Onboarding06.kt</code>
+          <p>How many hours a day does your phone take from you? Five chips, 1 h to 5 h+, no subtitle.</p>
+          
+          <div class="chips"><button class="chip" data-src="img/b6-daily--360-1.3.png" data-cap="Daily time — text 1.3">text 1.3</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="b6-apps">
+        <button class="thumb" data-src="img/b6-apps--360-1.0.png" data-cap="Apps">
+          <img loading="lazy" src="img/b6-apps--360-1.0.png" alt="Apps">
+        </button>
+        <figcaption>
+          <div class="num">12</div>
+          <h3>Apps</h3>
+          <code>onboarding/Onboarding06.kt</code>
+          <p>The same search and list, the calm words: What pulls you away?, Block 3 apps, Change it anytime outside a session. (scrolls at this size)</p>
+          
+          <div class="chips"><button class="chip" data-src="img/b6-apps--360-1.3.png" data-cap="Apps — text 1.3">text 1.3</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="b6-where-else">
+        <button class="thumb" data-src="img/b6-where-else--360-1.0.png" data-cap="Where else">
+          <img loading="lazy" src="img/b6-where-else--360-1.0.png" alt="Where else">
+        </button>
+        <figcaption>
+          <div class="num">13</div>
+          <h3>Where else</h3>
+          <code>onboarding/Onboarding06.kt</code>
+          <p>New. Pick any; Nowhere else stands alone. A laptop answer turns on the paywall&#x27;s laptop cap.</p>
+          
+          <div class="chips"><button class="chip" data-src="img/b6-where-else--360-1.3.png" data-cap="Where else — text 1.3">text 1.3</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="b6-why">
+        <button class="thumb" data-src="img/b6-why--360-1.0.png" data-cap="Your why">
+          <img loading="lazy" src="img/b6-why--360-1.0.png" alt="Your why">
+        </button>
+        <figcaption>
+          <div class="num">14</div>
+          <h3>Your why</h3>
+          <code>onboarding/Onboarding06.kt</code>
+          <p>21 h a week from the 3 h answer (× 7), labelled an estimate; replaces the 46-day count-up.</p>
+          
+          <div class="chips"><button class="chip" data-src="img/b6-why--360-1.3.png" data-cap="Your why — text 1.3">text 1.3</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="b6-rules">
+        <button class="thumb" data-src="img/b6-rules--360-1.0.png" data-cap="Rules">
+          <img loading="lazy" src="img/b6-rules--360-1.0.png" alt="Rules">
+        </button>
+        <figcaption>
+          <div class="num">15</div>
+          <h3>Rules</h3>
+          <code>onboarding/Onboarding06.kt</code>
+          <p>Three short rules, held; no weekly goal.</p>
+          
+          <div class="chips"><button class="chip" data-src="img/b6-rules--360-1.3.png" data-cap="Rules — text 1.3">text 1.3</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="b6-permissions">
+        <button class="thumb" data-src="img/b6-permissions--360-1.0.png" data-cap="Permissions">
+          <img loading="lazy" src="img/b6-permissions--360-1.0.png" alt="Permissions">
+        </button>
+        <figcaption>
+          <div class="num">16</div>
+          <h3>Permissions</h3>
+          <code>onboarding/Setup.kt</code>
+          <p>Three short rows, about 30 words; usage access on, the overlay&#x27;s &quot;i&quot; open; Next once the first two are on. (scrolls at this size)</p>
+          
+          <div class="chips"><button class="chip" data-src="img/b6-permissions--360-1.3.png" data-cap="Permissions — text 1.3">text 1.3</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="b6-phone-maker-huawei">
+        <button class="thumb" data-src="img/b6-phone-maker-huawei--360-1.0.png" data-cap="Phone maker (Huawei)">
+          <img loading="lazy" src="img/b6-phone-maker-huawei--360-1.0.png" alt="Phone maker (Huawei)">
+        </button>
+        <figcaption>
+          <div class="num">17</div>
+          <h3>Phone maker (Huawei)</h3>
+          <code>onboarding/Setup.kt</code>
+          <p>Keep Lock-In running on your Huawei: one line, App launch steps, Open settings. Walked through on EMUI 10. (scrolls at this size)</p>
+          
+          <div class="chips"><button class="chip" data-src="img/b6-phone-maker-huawei--360-1.3.png" data-cap="Phone maker (Huawei) — text 1.3">text 1.3</button><button class="chip" data-src="img/b6-phone-maker-huawei--411-2.625.png" data-cap="Phone maker (Huawei) — 411 dp · 2.625x">411 dp · 2.625x</button><button class="chip" data-src="img/b6-phone-maker-huawei--360-3.0.png" data-cap="Phone maker (Huawei) — 360 dp · 3.0x">360 dp · 3.0x</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="b6-phone-maker-xiaomi">
+        <button class="thumb" data-src="img/b6-phone-maker-xiaomi--360-1.0.png" data-cap="Phone maker (Redmi)">
+          <img loading="lazy" src="img/b6-phone-maker-xiaomi--360-1.0.png" alt="Phone maker (Redmi)">
+        </button>
+        <figcaption>
+          <div class="num">18</div>
+          <h3>Phone maker (Redmi)</h3>
+          <code>onboarding/Setup.kt</code>
+          <p>Xiaomi, Redmi and POCO: Autostart and Battery saver. The brand is the phone&#x27;s own. (scrolls at this size)</p>
+          
+          <div class="chips"><button class="chip" data-src="img/b6-phone-maker-xiaomi--360-1.3.png" data-cap="Phone maker (Redmi) — text 1.3">text 1.3</button><button class="chip" data-src="img/b6-phone-maker-xiaomi--411-2.625.png" data-cap="Phone maker (Redmi) — 411 dp · 2.625x">411 dp · 2.625x</button><button class="chip" data-src="img/b6-phone-maker-xiaomi--360-3.0.png" data-cap="Phone maker (Redmi) — 360 dp · 3.0x">360 dp · 3.0x</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="b6-phone-maker-oppo">
+        <button class="thumb" data-src="img/b6-phone-maker-oppo--360-1.0.png" data-cap="Phone maker (Oppo)">
+          <img loading="lazy" src="img/b6-phone-maker-oppo--360-1.0.png" alt="Phone maker (Oppo)">
+        </button>
+        <figcaption>
+          <div class="num">19</div>
+          <h3>Phone maker (Oppo)</h3>
+          <code>onboarding/Setup.kt</code>
+          <p>Oppo, Realme and OnePlus: Battery usage. &quot;Oppo&quot;, not &quot;OPPO&quot;. (scrolls at this size)</p>
+          
+          <div class="chips"><button class="chip" data-src="img/b6-phone-maker-oppo--360-1.3.png" data-cap="Phone maker (Oppo) — text 1.3">text 1.3</button><button class="chip" data-src="img/b6-phone-maker-oppo--411-2.625.png" data-cap="Phone maker (Oppo) — 411 dp · 2.625x">411 dp · 2.625x</button><button class="chip" data-src="img/b6-phone-maker-oppo--360-3.0.png" data-cap="Phone maker (Oppo) — 360 dp · 3.0x">360 dp · 3.0x</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="b6-phone-maker-vivo">
+        <button class="thumb" data-src="img/b6-phone-maker-vivo--360-1.0.png" data-cap="Phone maker (Vivo)">
+          <img loading="lazy" src="img/b6-phone-maker-vivo--360-1.0.png" alt="Phone maker (Vivo)">
+        </button>
+        <figcaption>
+          <div class="num">20</div>
+          <h3>Phone maker (Vivo)</h3>
+          <code>onboarding/Setup.kt</code>
+          <p>Vivo and iQOO: background power and Autostart. (scrolls at this size)</p>
+          
+          <div class="chips"><button class="chip" data-src="img/b6-phone-maker-vivo--360-1.3.png" data-cap="Phone maker (Vivo) — text 1.3">text 1.3</button><button class="chip" data-src="img/b6-phone-maker-vivo--411-2.625.png" data-cap="Phone maker (Vivo) — 411 dp · 2.625x">411 dp · 2.625x</button><button class="chip" data-src="img/b6-phone-maker-vivo--360-3.0.png" data-cap="Phone maker (Vivo) — 360 dp · 3.0x">360 dp · 3.0x</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="b6-phone-maker-samsung">
+        <button class="thumb" data-src="img/b6-phone-maker-samsung--360-1.0.png" data-cap="Phone maker (Samsung)">
+          <img loading="lazy" src="img/b6-phone-maker-samsung--360-1.0.png" alt="Phone maker (Samsung)">
+        </button>
+        <figcaption>
+          <div class="num">21</div>
+          <h3>Phone maker (Samsung)</h3>
+          <code>onboarding/Setup.kt</code>
+          <p>Samsung: Never sleeping apps.</p>
+          
+          <div class="chips"><button class="chip" data-src="img/b6-phone-maker-samsung--360-1.3.png" data-cap="Phone maker (Samsung) — text 1.3">text 1.3</button><button class="chip" data-src="img/b6-phone-maker-samsung--411-2.625.png" data-cap="Phone maker (Samsung) — 411 dp · 2.625x">411 dp · 2.625x</button><button class="chip" data-src="img/b6-phone-maker-samsung--360-3.0.png" data-cap="Phone maker (Samsung) — 360 dp · 3.0x">360 dp · 3.0x</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="b6-connect">
+        <button class="thumb" data-src="img/b6-connect--360-1.0.png" data-cap="Connect your laptop">
+          <img loading="lazy" src="img/b6-connect--360-1.0.png" alt="Connect your laptop">
+        </button>
+        <figcaption>
+          <div class="num">22</div>
+          <h3>Connect your laptop</h3>
+          <code>onboarding/Onboarding06.kt</code>
+          <p>Signed in, laptop not connected yet: Email me the link, or Skip for now.</p>
+          
+          <div class="chips"><button class="chip" data-src="img/b6-connect--360-1.3.png" data-cap="Connect your laptop — text 1.3">text 1.3</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="b6-first-session">
+        <button class="thumb" data-src="img/b6-first-session--360-1.0.png" data-cap="First session">
+          <img loading="lazy" src="img/b6-first-session--360-1.0.png" alt="First session">
+        </button>
+        <figcaption>
+          <div class="num">24</div>
+          <h3>First session</h3>
+          <code>onboarding/Onboarding06.kt</code>
+          <p>One line: 25 minutes, then try opening the first app. Lock in, or a quiet Not now.</p>
+          
+          <div class="chips"><button class="chip" data-src="img/b6-first-session--360-1.3.png" data-cap="First session — text 1.3">text 1.3</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="b6-finish-phone">
+        <button class="thumb" data-src="img/b6-finish-phone--360-1.0.png" data-cap="Finish · phone only">
+          <img loading="lazy" src="img/b6-finish-phone--360-1.0.png" alt="Finish · phone only">
+        </button>
+        <figcaption>
+          <div class="num">29</div>
+          <h3>Finish · phone only</h3>
+          <code>main/Finish06.kt</code>
+          <p>Plainly Phone only, one quiet Connect your laptop link, no guilt.</p>
+          
+          <div class="chips"><button class="chip" data-src="img/b6-finish-phone--360-1.3.png" data-cap="Finish · phone only — text 1.3">text 1.3</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="b6-finish-break">
+        <button class="thumb" data-src="img/b6-finish-break--360-1.0.png" data-cap="Finish · after a break">
+          <img loading="lazy" src="img/b6-finish-break--360-1.0.png" alt="Finish · after a break">
+        </button>
+        <figcaption>
+          <div class="num">30</div>
+          <h3>Finish · after a break</h3>
+          <code>main/Finish06.kt</code>
+          <p>One calm line; L.White droopy.</p>
+          
+          <div class="chips"><button class="chip" data-src="img/b6-finish-break--360-1.3.png" data-cap="Finish · after a break — text 1.3">text 1.3</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="b6-progress-goal">
+        <button class="thumb" data-src="img/b6-progress-goal--360-1.0.png" data-cap="Progress · weekly goal, once">
+          <img loading="lazy" src="img/b6-progress-goal--360-1.0.png" alt="Progress · weekly goal, once">
+        </button>
+        <figcaption>
+          <div class="num">32</div>
+          <h3>Progress · weekly goal, once</h3>
+          <code>main/History.kt</code>
+          <p>From session 3 with no goal yet: the question at the top, once; a tap or Not now answers it. (scrolls at this size)</p>
+          
+          <div class="chips"><button class="chip" data-src="img/b6-progress-goal--360-1.3.png" data-cap="Progress · weekly goal, once — text 1.3">text 1.3</button></div>
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+  <section id="Session">
+    <h2>Session</h2>
+    <p class="flow-note">Screens a release build still shares with 0.6: breaks, block screens, limits, the Plan and Progress tabs, the recap.</p>
+    <div class="grid">
+      <figure class="card" id="break-fuse">
+        <button class="thumb" data-src="img/break-fuse--360-1.0.png" data-cap="Taking a break (fuse)">
+          <img loading="lazy" src="img/break-fuse--360-1.0.png" alt="Taking a break (fuse)">
+        </button>
+        <figcaption>
+          <div class="num">01</div>
+          <h3>Taking a break (fuse)</h3>
+          <code>main/SessionScreen.kt · FuseScreen</code>
+          <p>After the hold: a 5-minute fuse, then the apps open. Keep going cancels it.</p>
+          
+          <div class="chips"><button class="chip" data-src="img/break-fuse--360-1.3.png" data-cap="Taking a break (fuse) — text 1.3">text 1.3</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="break-fuse-shared">
+        <button class="thumb" data-src="img/break-fuse-shared--360-1.0.png" data-cap="Taking a break · from another device">
+          <img loading="lazy" src="img/break-fuse-shared--360-1.0.png" alt="Taking a break · from another device">
+        </button>
+        <figcaption>
+          <div class="num">02</div>
+          <h3>Taking a break · from another device</h3>
+          <code>main/SessionScreen.kt · FuseScreen (sharedNote)</code>
+          <p>The break was taken on another device; it can&#x27;t be undone here.</p>
+          
+          <div class="chips"></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="block">
+        <button class="thumb" data-src="img/block--360-1.0.png" data-cap="Block screen">
+          <img loading="lazy" src="img/block--360-1.0.png" alt="Block screen">
+        </button>
+        <figcaption>
+          <div class="num">03</div>
+          <h3>Block screen</h3>
+          <code>BlockOverlay.kt · NotebookView (overlay window)</code>
+          <p>Over a blocked app during a session: the parrot&#x27;s line, the end time, Go home / Open Lock-In.</p>
+          
+          <div class="chips"><button class="chip" data-src="img/block--360-1.3.png" data-cap="Block screen — text 1.3">text 1.3</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="block-fuse">
+        <button class="thumb" data-src="img/block-fuse--360-1.0.png" data-cap="Block screen · break burning">
+          <img loading="lazy" src="img/block-fuse--360-1.0.png" alt="Block screen · break burning">
+        </button>
+        <figcaption>
+          <div class="num">04</div>
+          <h3>Block screen · break burning</h3>
+          <code>BlockOverlay.kt · NotebookView (fuse)</code>
+          <p>The same screen while a break&#x27;s fuse runs: says when the session ends.</p>
+          
+          <div class="chips"></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="block-limit">
+        <button class="thumb" data-src="img/block-limit--360-1.0.png" data-cap="Daily limit reached">
+          <img loading="lazy" src="img/block-limit--360-1.0.png" alt="Daily limit reached">
+        </button>
+        <figcaption>
+          <div class="num">05</div>
+          <h3>Daily limit reached</h3>
+          <code>GuardOverlay.kt · LimitPage (overlay window)</code>
+          <p>Outside sessions: an app&#x27;s daily limit is used up, back tomorrow.</p>
+          
+          <div class="chips"><button class="chip" data-src="img/block-limit--360-1.3.png" data-cap="Daily limit reached — text 1.3">text 1.3</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="block-pause">
+        <button class="thumb" data-src="img/block-pause--360-1.0.png" data-cap="Pause before opening">
+          <img loading="lazy" src="img/block-pause--360-1.0.png" alt="Pause before opening">
+        </button>
+        <figcaption>
+          <div class="num">06</div>
+          <h3>Pause before opening</h3>
+          <code>GuardOverlay.kt · PausePage (overlay window)</code>
+          <p>A breathing pause before a paused app opens: Not now first, Open anyway after the count.</p>
+          
+          <div class="chips"><button class="chip" data-src="img/block-pause--360-1.3.png" data-cap="Pause before opening — text 1.3">text 1.3</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="goal">
+        <button class="thumb" data-src="img/goal--360-1.0.png" data-cap="Weekly goal reached">
+          <img loading="lazy" src="img/goal--360-1.0.png" alt="Weekly goal reached">
+        </button>
+        <figcaption>
+          <div class="num">07</div>
+          <h3>Weekly goal reached</h3>
+          <code>main/Finish.kt · GoalScreen</code>
+          <p>Once a week, after the finish screen of the session that reached the goal.</p>
+          
+          <div class="chips"></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="progress">
+        <button class="thumb" data-src="img/progress--360-1.0.png" data-cap="Progress tab">
+          <img loading="lazy" src="img/progress--360-1.0.png" alt="Progress tab">
+        </button>
+        <figcaption>
+          <div class="num">08</div>
+          <h3>Progress tab</h3>
+          <code>main/History.kt · ProgressScreen</code>
+          <p>Streak, this week&#x27;s bars and total, goal, breaks left, today&#x27;s app use and the session log.</p>
+          
+          <div class="chips"><button class="chip" data-src="img/progress--360-1.0--end.png" data-cap="Progress tab — scrolled to end">scrolled to end</button><button class="chip" data-src="img/progress--360-1.3.png" data-cap="Progress tab — text 1.3">text 1.3</button><button class="chip" data-src="img/progress--360-1.3--end.png" data-cap="Progress tab — text 1.3 · end">text 1.3 · end</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="progress-empty">
+        <button class="thumb" data-src="img/progress-empty--360-1.0.png" data-cap="Progress · nothing yet (empty)">
+          <img loading="lazy" src="img/progress-empty--360-1.0.png" alt="Progress · nothing yet (empty)">
+        </button>
+        <figcaption>
+          <div class="num">09</div>
+          <h3>Progress · nothing yet (empty)</h3>
+          <code>main/History.kt · ProgressScreen</code>
+          <p>Empty state: no sessions and no app use yet.</p>
+          
+          <div class="chips"></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="plan">
+        <button class="thumb" data-src="img/plan--360-1.0.png" data-cap="Plan tab">
+          <img loading="lazy" src="img/plan--360-1.0.png" alt="Plan tab">
+        </button>
+        <figcaption>
+          <div class="num">10</div>
+          <h3>Plan tab</h3>
+          <code>main/Plan.kt · PlanScreen</code>
+          <p>Blocklist, schedules, and daily limits / pauses for groups and single apps.</p>
+          
+          <div class="chips"><button class="chip" data-src="img/plan--360-1.0--end.png" data-cap="Plan tab — scrolled to end">scrolled to end</button><button class="chip" data-src="img/plan--360-1.3.png" data-cap="Plan tab — text 1.3">text 1.3</button><button class="chip" data-src="img/plan--360-1.3--end.png" data-cap="Plan tab — text 1.3 · end">text 1.3 · end</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="plan-empty">
+        <button class="thumb" data-src="img/plan-empty--360-1.0.png" data-cap="Plan · nothing set (empty)">
+          <img loading="lazy" src="img/plan-empty--360-1.0.png" alt="Plan · nothing set (empty)">
+        </button>
+        <figcaption>
+          <div class="num">11</div>
+          <h3>Plan · nothing set (empty)</h3>
+          <code>main/Plan.kt · PlanScreen</code>
+          <p>Empty state: nothing blocked, no schedules, no limits, permissions missing.</p>
+          
+          <div class="chips"><button class="chip" data-src="img/plan-empty--360-1.0--end.png" data-cap="Plan · nothing set (empty) — scrolled to end">scrolled to end</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="blocklist">
+        <button class="thumb" data-src="img/blocklist--360-1.0.png" data-cap="Blocklist">
+          <img loading="lazy" src="img/blocklist--360-1.0.png" alt="Blocklist">
+        </button>
+        <figcaption>
+          <div class="num">12</div>
+          <h3>Blocklist</h3>
+          <code>main/Plan.kt · BlocklistScreen</code>
+          <p>Edit the apps a session blocks (same picker as first run).</p>
+          
+          <div class="chips"><button class="chip" data-src="img/blocklist--360-1.0--end.png" data-cap="Blocklist — scrolled to end">scrolled to end</button><button class="chip" data-src="img/blocklist--360-1.3.png" data-cap="Blocklist — text 1.3">text 1.3</button><button class="chip" data-src="img/blocklist--360-1.3--end.png" data-cap="Blocklist — text 1.3 · end">text 1.3 · end</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="limit-edit">
+        <button class="thumb" data-src="img/limit-edit--360-1.0.png" data-cap="Daily limit + pause (app)">
+          <img loading="lazy" src="img/limit-edit--360-1.0.png" alt="Daily limit + pause (app)">
+        </button>
+        <figcaption>
+          <div class="num">13</div>
+          <h3>Daily limit + pause (app)</h3>
+          <code>main/Plan.kt · LimitEditScreen</code>
+          <p>One app: today&#x27;s use, a daily limit in minutes, and a breathing pause before opening.</p>
+          
+          <div class="chips"><button class="chip" data-src="img/limit-edit--360-1.3.png" data-cap="Daily limit + pause (app) — text 1.3">text 1.3</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="limit-edit-group">
+        <button class="thumb" data-src="img/limit-edit-group--360-1.0.png" data-cap="Daily limit (group)">
+          <img loading="lazy" src="img/limit-edit-group--360-1.0.png" alt="Daily limit (group)">
+        </button>
+        <figcaption>
+          <div class="num">14</div>
+          <h3>Daily limit (group)</h3>
+          <code>main/Plan.kt · LimitEditScreen (group)</code>
+          <p>A ready-made group (social): one limit across its apps, and which apps are in it.</p>
+          
+          <div class="chips"></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="group-members">
+        <button class="thumb" data-src="img/group-members--360-1.0.png" data-cap="Group apps">
+          <img loading="lazy" src="img/group-members--360-1.0.png" alt="Group apps">
+        </button>
+        <figcaption>
+          <div class="num">15</div>
+          <h3>Group apps</h3>
+          <code>main/Limits.kt · AppChooserScreen</code>
+          <p>Choose a group&#x27;s apps: adding starts now, taking one out starts tomorrow.</p>
+          
+          <div class="chips"><button class="chip" data-src="img/group-members--360-1.0--end.png" data-cap="Group apps — scrolled to end">scrolled to end</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="add-limit-app">
+        <button class="thumb" data-src="img/add-limit-app--360-1.0.png" data-cap="Add an app">
+          <img loading="lazy" src="img/add-limit-app--360-1.0.png" alt="Add an app">
+        </button>
+        <figcaption>
+          <div class="num">16</div>
+          <h3>Add an app</h3>
+          <code>main/Limits.kt · AppChooserScreen</code>
+          <p>Pick an app to give a daily limit or a pause.</p>
+          
+          <div class="chips"><button class="chip" data-src="img/add-limit-app--360-1.0--end.png" data-cap="Add an app — scrolled to end">scrolled to end</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="schedule-new">
+        <button class="thumb" data-src="img/schedule-new--360-1.0.png" data-cap="New schedule">
+          <img loading="lazy" src="img/schedule-new--360-1.0.png" alt="New schedule">
+        </button>
+        <figcaption>
+          <div class="num">17</div>
+          <h3>New schedule</h3>
+          <code>main/Limits.kt · ScheduleEditScreen</code>
+          <p>Days and start/end times for a session that starts by itself.</p>
+          
+          <div class="chips"><button class="chip" data-src="img/schedule-new--360-1.3.png" data-cap="New schedule — text 1.3">text 1.3</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="schedule-edit">
+        <button class="thumb" data-src="img/schedule-edit--360-1.0.png" data-cap="Edit schedule">
+          <img loading="lazy" src="img/schedule-edit--360-1.0.png" alt="Edit schedule">
+        </button>
+        <figcaption>
+          <div class="num">18</div>
+          <h3>Edit schedule</h3>
+          <code>main/Limits.kt · ScheduleEditScreen</code>
+          <p>An existing (overnight) schedule, with Delete.</p>
+          
+          <div class="chips"></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="recap">
+        <button class="thumb" data-src="img/recap--360-1.0.png" data-cap="Your week (recap)">
+          <img loading="lazy" src="img/recap--360-1.0.png" alt="Your week (recap)">
+        </button>
+        <figcaption>
+          <div class="num">19</div>
+          <h3>Your week (recap)</h3>
+          <code>main/Limits.kt · RecapScreen</code>
+          <p>Monday&#x27;s notification opens last week&#x27;s numbers.</p>
+          
+          <div class="chips"></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="recap-empty">
+        <button class="thumb" data-src="img/recap-empty--360-1.0.png" data-cap="Your week · quiet week (empty)">
+          <img loading="lazy" src="img/recap-empty--360-1.0.png" alt="Your week · quiet week (empty)">
+        </button>
+        <figcaption>
+          <div class="num">20</div>
+          <h3>Your week · quiet week (empty)</h3>
+          <code>main/Limits.kt · RecapScreen</code>
+          <p>Empty state: nothing happened last week.</p>
+          
+          <div class="chips"></div>
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+  <section id="Account">
+    <h2>Account</h2>
+    <p class="flow-note">Sign in, create an account, password reset and account deletion (billing off wording).</p>
+    <div class="grid">
+      <figure class="card" id="sign-in">
+        <button class="thumb" data-src="img/sign-in--360-1.0.png" data-cap="Sign in">
+          <img loading="lazy" src="img/sign-in--360-1.0.png" alt="Sign in">
+        </button>
+        <figcaption>
+          <div class="num">26</div>
+          <h3>Sign in</h3>
+          <code>main/Account.kt · SignInScreen</code>
+          <p>Continue with Google, or email and password; forgot password; create an account.</p>
+          
+          <div class="chips"><button class="chip" data-src="img/sign-in--360-1.3.png" data-cap="Sign in — text 1.3">text 1.3</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="create-account">
+        <button class="thumb" data-src="img/create-account--360-1.0.png" data-cap="Create an account">
+          <img loading="lazy" src="img/create-account--360-1.0.png" alt="Create an account">
+        </button>
+        <figcaption>
+          <div class="num">27</div>
+          <h3>Create an account</h3>
+          <code>main/Account.kt · CreateAccountScreen</code>
+          <p>Continue with Google, or email, username and password.</p>
+          
+          <div class="chips"><button class="chip" data-src="img/create-account--360-1.3.png" data-cap="Create an account — text 1.3">text 1.3</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="create-account-error">
+        <button class="thumb" data-src="img/create-account-error--360-1.0.png" data-cap="Create an account · bad username (error)">
+          <img loading="lazy" src="img/create-account-error--360-1.0.png" alt="Create an account · bad username (error)">
+        </button>
+        <figcaption>
+          <div class="num">28</div>
+          <h3>Create an account · bad username (error)</h3>
+          <code>main/Account.kt · CreateAccountScreen</code>
+          <p>Error state: the username rule, said as soon as one is typed.</p>
+          
+          <div class="chips"></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="check-email">
+        <button class="thumb" data-src="img/check-email--360-1.0.png" data-cap="You&#x27;re signed in · verify">
+          <img loading="lazy" src="img/check-email--360-1.0.png" alt="You&#x27;re signed in · verify">
+        </button>
+        <figcaption>
+          <div class="num">29</div>
+          <h3>You&#x27;re signed in · verify</h3>
+          <code>main/Account.kt · CheckEmailScreen</code>
+          <p>Right after creating an account: verify the email for the laptop; resend link.</p>
+          
+          <div class="chips"></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="forgot-password">
+        <button class="thumb" data-src="img/forgot-password--360-1.0.png" data-cap="Forgot password">
+          <img loading="lazy" src="img/forgot-password--360-1.0.png" alt="Forgot password">
+        </button>
+        <figcaption>
+          <div class="num">30</div>
+          <h3>Forgot password</h3>
+          <code>main/Account.kt · ForgotPasswordScreen</code>
+          <p>Email a reset link.</p>
+          
+          <div class="chips"></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="change-username">
+        <button class="thumb" data-src="img/change-username--360-1.0.png" data-cap="Change username">
+          <img loading="lazy" src="img/change-username--360-1.0.png" alt="Change username">
+        </button>
+        <figcaption>
+          <div class="num">31</div>
+          <h3>Change username</h3>
+          <code>main/Account.kt · ChangeUsernameScreen</code>
+          <p>Settings → Change username. A Google account starts as focus_ and four digits, never its email&#x27;s name.</p>
+          
+          <div class="chips"></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="delete-account">
+        <button class="thumb" data-src="img/delete-account--360-1.0.png" data-cap="Delete account">
+          <img loading="lazy" src="img/delete-account--360-1.0.png" alt="Delete account">
+        </button>
+        <figcaption>
+          <div class="num">32</div>
+          <h3>Delete account</h3>
+          <code>main/Account.kt · DeleteAccountScreen (step 1)</code>
+          <p>What deleting removes; Delete my account or Keep my account.</p>
+          
+          <div class="chips"><button class="chip" data-src="img/delete-account--360-1.3.png" data-cap="Delete account — text 1.3">text 1.3</button><button class="chip" data-src="img/delete-account--360-1.3--end.png" data-cap="Delete account — text 1.3 · end">text 1.3 · end</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="delete-password">
+        <button class="thumb" data-src="img/delete-password--360-1.0.png" data-cap="Delete account · confirm with password">
+          <img loading="lazy" src="img/delete-password--360-1.0.png" alt="Delete account · confirm with password">
+        </button>
+        <figcaption>
+          <div class="num">33</div>
+          <h3>Delete account · confirm with password</h3>
+          <code>main/Account.kt · DeleteAccountScreen (step 2)</code>
+          <p>An email account confirms with its password.</p>
+          
+          <div class="chips"></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="delete-google">
+        <button class="thumb" data-src="img/delete-google--360-1.0.png" data-cap="Delete account · confirm with Google">
+          <img loading="lazy" src="img/delete-google--360-1.0.png" alt="Delete account · confirm with Google">
+        </button>
+        <figcaption>
+          <div class="num">34</div>
+          <h3>Delete account · confirm with Google</h3>
+          <code>main/Account.kt · DeleteAccountScreen (step 2, Google)</code>
+          <p>An account Google made has no password: confirm with Google instead.</p>
+          
+          <div class="chips"></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="delete-google-error">
+        <button class="thumb" data-src="img/delete-google-error--360-1.0.png" data-cap="Delete account · Google failed (error)">
+          <img loading="lazy" src="img/delete-google-error--360-1.0.png" alt="Delete account · Google failed (error)">
+        </button>
+        <figcaption>
+          <div class="num">35</div>
+          <h3>Delete account · Google failed (error)</h3>
+          <code>main/Account.kt · DeleteAccountScreen (problem)</code>
+          <p>Error state: the Google confirmation didn&#x27;t go through; nothing deleted.</p>
+          
+          <div class="chips"></div>
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+  <section id="Settings">
+    <h2>Settings</h2>
+    <p class="flow-note">Settings with billing off (no Pro or Subscription row) and the licences.</p>
+    <div class="grid">
+      <figure class="card" id="settings">
+        <button class="thumb" data-src="img/settings--360-1.0.png" data-cap="Settings · signed out">
+          <img loading="lazy" src="img/settings--360-1.0.png" alt="Settings · signed out">
+        </button>
+        <figcaption>
+          <div class="num">36</div>
+          <h3>Settings · signed out</h3>
+          <code>main/Settings.kt · SettingsScreen</code>
+          <p>Parrot switch, phone steps, subscription, sign in, licences (release build: no developer rows).</p>
+          
+          <div class="chips"><button class="chip" data-src="img/settings--360-1.0--end.png" data-cap="Settings · signed out — scrolled to end">scrolled to end</button><button class="chip" data-src="img/settings--360-1.3.png" data-cap="Settings · signed out — text 1.3">text 1.3</button><button class="chip" data-src="img/settings--360-1.3--end.png" data-cap="Settings · signed out — text 1.3 · end">text 1.3 · end</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="settings-signed-in">
+        <button class="thumb" data-src="img/settings-signed-in--360-1.0.png" data-cap="Settings · signed in, not verified">
+          <img loading="lazy" src="img/settings-signed-in--360-1.0.png" alt="Settings · signed in, not verified">
+        </button>
+        <figcaption>
+          <div class="num">37</div>
+          <h3>Settings · signed in, not verified</h3>
+          <code>main/Settings.kt · SettingsScreen</code>
+          <p>Signed in: the email, the not-verified line with resend, sign out and delete account.</p>
+          
+          <div class="chips"><button class="chip" data-src="img/settings-signed-in--360-1.0--end.png" data-cap="Settings · signed in, not verified — scrolled to end">scrolled to end</button></div>
+        </figcaption>
+      </figure>
+      <figure class="card" id="licences">
+        <button class="thumb" data-src="img/licences--360-1.0.png" data-cap="Licences">
+          <img loading="lazy" src="img/licences--360-1.0.png" alt="Licences">
+        </button>
+        <figcaption>
+          <div class="num">40</div>
+          <h3>Licences</h3>
+          <code>main/Settings.kt · LicencesScreen</code>
+          <p>Open-source licences.</p>
+          
+          <div class="chips"><button class="chip" data-src="img/licences--360-1.0--end.png" data-cap="Licences — scrolled to end">scrolled to end</button></div>
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+</main>
+<div id="lb" role="dialog" aria-modal="true" aria-label="Enlarged screen">
+  <img alt="">
+  <div class="cap"></div>
+  <button class="prev" aria-label="Previous">‹</button>
+  <button class="next" aria-label="Next">›</button>
+  <button class="close" aria-label="Close">✕</button>
+</div>
+<script>
+  const items = [...document.querySelectorAll('[data-src]')];
+  const lb = document.getElementById('lb'), img = lb.querySelector('img'), cap = lb.querySelector('.cap');
+  let at = 0;
+  function show(i) {
+    at = (i + items.length) % items.length;
+    img.src = items[at].dataset.src; img.alt = items[at].dataset.cap; cap.textContent = items[at].dataset.cap;
+    lb.classList.add('open');
+  }
+  items.forEach((el, i) => el.addEventListener('click', () => show(i)));
+  lb.querySelector('.prev').onclick = e => { e.stopPropagation(); show(at - 1); };
+  lb.querySelector('.next').onclick = e => { e.stopPropagation(); show(at + 1); };
+  lb.querySelector('.close').onclick = () => lb.classList.remove('open');
+  lb.addEventListener('click', e => { if (e.target === lb) lb.classList.remove('open'); });
+  document.addEventListener('keydown', e => {
+    if (!lb.classList.contains('open')) return;
+    if (e.key === 'Escape') lb.classList.remove('open');
+    if (e.key === 'ArrowRight') show(at + 1);
+    if (e.key === 'ArrowLeft') show(at - 1);
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,71 @@
+diff --git a/privacy.html b/privacy.html
+index 6c01fec..0304d24 100644
+--- a/privacy.html
++++ b/privacy.html
+@@ -108,7 +108,7 @@
+         <a class="back" href="/">&larr; lockinme.com</a>
+ 
+         <h1>Privacy Policy</h1>
+-        <p class="meta">Last updated: 3 December 2026 &bull; Applies to the Lock-In desktop app (including the parrot companion added in 1.3.0 and the changes in 1.3.1), the Lock-In web app, the Lock-In Web Guard Chrome extension, and Lock-In for Android (in its own section below) (version 1.2.1 and later; where 1.3.1 works differently, this page says so)</p>
++        <p class="meta">Last updated: 6 December 2026 &bull; Applies to the Lock-In desktop app (including the parrot companion added in 1.3.0 and the changes in 1.3.1), the Lock-In web app, the Lock-In Web Guard Chrome extension, and Lock-In for Android 0.3 and later (in its own section below) (version 1.2.1 and later; where 1.3.1 works differently, this page says so)</p>
+ 
+         <p>Lock-In is a focus tool. To do its job it needs a small account record: your handle, your blocklists, and your focus sessions. This page lists everything the apps store about you, why, for how long, and how to delete it. It describes what the software actually does, not what it might do.</p>
+ 
+@@ -165,7 +165,7 @@
+                     </tr>
+                     <tr>
+                         <td>Devices</td>
+-                        <td>For each device you use: a random device ID, the label &ldquo;Windows Desktop&rdquo; or &ldquo;Web Browser&rdquo;, minutes used today, and last sync time. For an Android phone: the label &ldquo;android&rdquo;, the phone&rsquo;s model name (for example &ldquo;pixel 8&rdquo;) and a push token, stored only so a session started on your laptop can reach your phone. No other hardware details and no IP addresses are stored.</td>
++                        <td>For each device you use: a random device ID, the label &ldquo;Windows Desktop&rdquo; or &ldquo;Web Browser&rdquo;, minutes used today, and last sync time. Lock-In for Android 0.3 adds no entry here. A later Android version that lets your phone follow a session started on your laptop will add the label &ldquo;android&rdquo;, the phone&rsquo;s model name (for example &ldquo;pixel 8&rdquo;) and a push token; this page will say so before that version ships. No other hardware details and no IP addresses are stored.</td>
+                         <td>Cleared at the start of each new day (the phone adds its entry again), and deleted with your account</td>
+                     </tr>
+                     <tr>
+@@ -268,13 +268,14 @@
+         <p>Without the app (for example if you use Lock-In only on the web), sign in on <a href="/delete-account">lockinme.com/delete-account</a> to delete your account and data in the same way. If you can&rsquo;t sign in, email us from your account&rsquo;s email address and we will delete everything within 30 days.</p>
+ 
+         <h2>Lock-In for Android</h2>
+-        <p><b>What stays on your phone.</b> The apps you choose to block, your daily limits and pauses, your weekly goal, your answer to the hours question, and what you&rsquo;d do with the time back. None of this is sent to us.</p>
++        <p><b>What stays on your phone.</b> The apps you choose to block, your daily limits, pauses and scheduled sessions, your weekly goal, your answer to the hours question, what you&rsquo;d do with the time back, and the history of your sessions. None of this is sent to us, and it isn&rsquo;t included in Android&rsquo;s cloud backup.</p>
+         <p><b>Usage access.</b> While a session is running, or while you have a daily limit or a pause before an app opens, Lock-In checks which app is open so it can cover a blocked app or show the limit or pause screen. When no session is running and no limit or pause is set, it doesn&rsquo;t check. For the apps you put a limit or pause on, it counts the minutes used and the times opened each day, kept on your phone for 21 days to run the limit and show your day. It doesn&rsquo;t keep a log of the other apps you open, and it never sends any of this anywhere.</p>
+         <p><b>Display over other apps.</b> Used only to show the block, limit or pause screen on top of an app. Lock-In can&rsquo;t read what&rsquo;s on your screen.</p>
+         <p><b>Notifications.</b> Used to show the session timer, to tell you if a session or a limit broke, when a scheduled session starts or a limit is running out, and for a weekly recap.</p>
+-        <p><b>If you sign in.</b> Signing in is optional. If you do, we store your email address and username (through Firebase Authentication and Firebase Realtime Database, hosted in Singapore), plus a record of each finished session: when it ended and how long it ran, how it ended (completed, ended early, bailed out) and the reason, and that it came from Android, and your minutes per day. While a session runs, we store it (its start and end time, the goal and the sites it blocks, if any) so your laptop can follow it, and your phone&rsquo;s model name (for example &ldquo;pixel 8&rdquo;) with a push token, so a session started on your laptop can reach your phone. If you answer the Pro question, we store that answer. We use this to show your history across devices and to decide what to build.</p>
++        <p><b>If you sign in.</b> Signing in is optional; blocking, limits, pauses and schedules all work without an account. If you create an account in the app, your email address and password go to Firebase Authentication (we never see your password). In Firebase Realtime Database, hosted in Singapore, we store your username, a copy of your email address, when you created the account and whether your email is verified, plus the handle reservation (see the table above). Your username can be seen by other signed-in Lock-In users (see What other users can see). While you&rsquo;re signed in, the app uploads one record for each finished session: when it ended, the minutes it counted, how it ended (completed, ended early or bailed out), why (for example, the phone restarted or a permission was turned off), and that it came from Android. If you answer the Pro question, we store which features you&rsquo;d use, what you&rsquo;d pay a month and when you answered. We use this to show your history across devices and to decide what to build. Lock-In for Android 0.3 doesn&rsquo;t share a running session with your laptop and stores no device name or push token.</p>
++        <p><b>Sending feedback.</b> The feedback button opens your own email app with a message to support@lockinme.com that already contains the app version and Android version. Nothing is sent unless you send that email.</p>
+         <p><b>What we don&rsquo;t do.</b> No ads, no selling or sharing your data, no reading your messages, contacts, location or screen.</p>
+-        <p id="delete-account"><b>Deleting your account.</b> In the app: Settings, then Delete account. This deletes your account, username and every session record and answer stored with us, straight away. Sessions saved only on your phone stay there until you clear them or uninstall; the app asks which you want. Without the app: use the form at <a href="/delete-account">lockinme.com/delete-account</a>, or email <a href="mailto:support@lockinme.com">support@lockinme.com</a> from the address on your account, and we delete everything within 30 days.</p>
++        <p id="delete-account"><b>Deleting your account.</b> In the app: settings, then delete account (it asks for your password first). This deletes your account, username and every session record and answer stored with us, straight away. Sessions saved only on your phone stay there until you clear them or uninstall; the app asks which you want. Without the app: use the form at <a href="/delete-account">lockinme.com/delete-account</a>, or email <a href="mailto:support@lockinme.com">support@lockinme.com</a> from the address on your account, and we delete everything within 30 days.</p>
+         <p><b>Contact.</b> Questions about your data: <a href="mailto:support@lockinme.com">support@lockinme.com</a>.</p>
+ 
+         <h2>Website quiz</h2>
+@@ -302,7 +303,7 @@
+         <h2>Contact</h2>
+         <p>Questions, data requests, or deletion requests: <a href="mailto:support@lockinme.com">support@lockinme.com</a></p>
+ 
+-        <footer>Lock-In &bull; lockinme.com &bull; Last updated 3 December 2026</footer>
++        <footer>Lock-In &bull; lockinme.com &bull; Last updated 6 December 2026</footer>
+     </main>
+ </body>
+ 
+diff --git a/delete-account.html b/delete-account.html
+index 6f4834a..35b213e 100644
+--- a/delete-account.html
++++ b/delete-account.html
+@@ -152,6 +152,7 @@
+ 
+         <h1>Delete your Lock-In account</h1>
+         <p class="lede">This deletes your Lock-In account, username, settings, session history (laptop and phone) and any answers you gave in the app. It can't be undone.</p>
++        <p class="aside">On Android you can also do this in the Lock-In app: settings, then delete account.</p>
+         <p class="aside">Anonymous website quiz answers aren't linked to any account, so there's nothing to delete.</p>
+ 
+         <noscript><p class="msg bad">This page needs JavaScript to delete your account. Without it, email <a href="mailto:support@lockinme.com">support@lockinme.com</a> from your account's email address.</p></noscript>
+@@ -195,7 +196,8 @@
+ 
+         <div class="notes">
+             <p>Can't sign in? Email <a href="mailto:support@lockinme.com">support@lockinme.com</a> from your account's email address and we'll delete everything within 30 days.</p>
+-            <p>Sessions saved only on your phone or laptop stay there until you uninstall the app.</p>
++            <p>What's deleted, straight away: your sign-in (email and password), username and handle, profile and settings, every session record from your laptop and phone, daily totals, blocklists, friends list, and your answers to the hours, study and Pro questions.</p>
++            <p>What's kept: sessions saved only on your phone or laptop stay there until you clear them or uninstall the app. If other people added you as a friend, their lists keep your random user ID, with no name or other data attached.</p>
+             <p>Deleting your account doesn't cancel a Google Play subscription. Cancel it first in Google Play &rarr; Payments &amp; subscriptions &rarr; Subscriptions.</p>
+             <p>What we store and why: <a href="/privacy">privacy policy</a>.</p>
+         </div>

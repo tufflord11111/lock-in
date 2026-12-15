@@ -1,0 +1,10 @@
+build/
+.gradle/
+.kotlin/
+local.properties
+.idea/
+*.iml
+captures/
+
+# Firebase config: kept locally, never committed (download from the Firebase console).
+app/google-services.json

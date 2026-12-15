@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_panel_0" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:gravity="center_vertical" android:orientation="vertical">
+    <TextView android:id="@+id/widget_p_today" android:layout_width="match_parent" android:layout_height="35dp"
+        android:fontFamily="@font/patrick_hand_regular" android:maxLines="1" android:ellipsize="end" android:text="25 min today"
+        android:textColor="@color/widget_ink" android:textSize="24sp"
+                android:autoSizeTextType="uniform" android:autoSizeMinTextSize="8sp" android:autoSizeMaxTextSize="24sp" android:autoSizeStepGranularity="1sp" />
+    <TextView android:id="@+id/widget_p_today_sub" android:layout_width="match_parent" android:layout_height="21dp"
+        android:fontFamily="@font/patrick_hand_regular" android:maxLines="1" android:ellipsize="end" android:text="Focused so far"
+        android:textColor="@color/widget_secondary" android:textSize="14sp"
+                android:autoSizeTextType="uniform" android:autoSizeMinTextSize="8sp" android:autoSizeMaxTextSize="14sp" android:autoSizeStepGranularity="1sp" />
+    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:orientation="horizontal" android:importantForAccessibility="no"><ImageView android:layout_width="6dp" android:layout_height="6dp" android:layout_marginEnd="5dp" android:src="@drawable/widget_dot_on" /><ImageView android:layout_width="6dp" android:layout_height="6dp" android:layout_marginEnd="5dp" android:src="@drawable/widget_dot_off" /><ImageView android:layout_width="6dp" android:layout_height="6dp" android:layout_marginEnd="5dp" android:src="@drawable/widget_dot_off" /></LinearLayout>
+</LinearLayout>

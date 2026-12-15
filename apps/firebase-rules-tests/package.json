@@ -4,7 +4,7 @@
   "private": true,
   "type": "commonjs",
   "scripts": {
-    "test": "firebase emulators:exec --only database \"node rules.test.cjs\""
+    "test": "node structure.test.cjs && firebase --project demo-lockin emulators:exec --only database \"node v131-compat.test.cjs && node rules.test.cjs && node b2.test.cjs && node phaseb.test.cjs && node research.test.cjs && node caps.test.cjs && node sync-paywall.test.cjs && node billing.test.cjs && node username-change.test.cjs && node pack.test.cjs && node desktopsync.test.cjs && node honest-minutes.test.cjs && node paywall-config.test.cjs && node sync-spec.test.cjs\""
   },
   "dependencies": {
     "@firebase/rules-unit-testing": "^5.0.2",

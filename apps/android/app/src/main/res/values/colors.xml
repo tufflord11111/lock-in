@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Lock-In [•] tile: the brand kit's "Dark". -->
+    <color name="ic_launcher_background">#1F1B24</color>
+    <color name="paper">#FBF7EA</color>
+    <!-- Home-screen widget: the notebook card. Dark mode in values-night. -->
+    <color name="widget_paper">#FBF7EA</color>
+    <color name="widget_ink">#2F4A6D</color>
+    <color name="widget_secondary">#5A6F8A</color>
+    <color name="widget_label">#4A6FA0</color>
+    <color name="widget_accent">#F5C64A</color>
+    <color name="widget_primary">#6A9BD8</color>
+    <color name="widget_on_primary">#2F4A6D</color>
+    <color name="widget_outline">#2F4A6D</color>
+    <color name="widget_dot_off">#B9CBE3</color>
+</resources>

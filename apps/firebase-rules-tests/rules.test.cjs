@@ -8,7 +8,7 @@ const path = require("node:path");
 const {
   initializeTestEnvironment, assertSucceeds, assertFails,
 } = require("@firebase/rules-unit-testing");
-const { ref, set, update, remove, get, push, increment, serverTimestamp } = require("firebase/database");
+const { ref, set, update, remove, get, push, increment, serverTimestamp, query, orderByValue, equalTo } = require("firebase/database");
 
 const RULES_FILE =
   process.env.RULES_FILE || path.join(__dirname, "../../database.rules.json");
@@ -73,8 +73,8 @@ async function check(name, expect, fn) {
   const carol = env.authenticatedContext("carol").database();
   const dave  = env.authenticatedContext("dave").database();
   const erin  = env.authenticatedContext("erin").database();
-  const frank = env.authenticatedContext("frank").database();
-  const gina  = env.authenticatedContext("gina").database();
+  const frank = env.authenticatedContext("frank", { email_verified: true }).database(); // 1.3.0 migrates only when verified (useHandleProfile.ts:154)
+  const gina  = env.authenticatedContext("gina", { email_verified: true }).database();
   const hb = () => ({ last_seen: Date.now(), version: "1.2.1", status: "online" });
 
   // ── uid WITH config ────────────────────────────────────────────────────────
@@ -120,6 +120,22 @@ async function check(name, expect, fn) {
       return snap;
     });
 
+  // ── 1.3.1 security pass: usernames claim/release schema, negative cases ───
+  // bob has no users/bob node and no handle, so the only thing that can
+  // refuse these claims is the ^[a-z0-9_]{1,20}$ key check.
+  await check("usernames: claiming a key with uppercase/hyphen is rejected", "fail",
+    () => set(ref(bob, "usernames/Bad-Name"), "bob"));
+  await check("usernames: claiming a 21-char key is rejected", "fail",
+    () => set(ref(bob, `usernames/${"a".repeat(21)}`), "bob"));
+  await check("usernames: claiming a key for ANOTHER uid is rejected", "fail",
+    () => set(ref(bob, "usernames/bob_for_alice"), "alice"));
+  await check("usernames: releasing someone else's handle is rejected", "fail",
+    () => remove(ref(bob, "usernames/carol")));
+  await check("usernames: overwriting someone else's handle is rejected", "fail",
+    () => set(ref(bob, "usernames/carol"), "bob"));
+  await check("usernames: anonymous point-read is rejected", "fail",
+    () => get(ref(env.unauthenticatedContext().database(), "usernames/carol")));
+
   // ── 1.2.4 legacy handle migration: useHandleProfile.ts reserveHandleUpdates ─
   const reserveUpdates = (uid, handle) => ({
     [`users/${uid}/config/username`]: handle,
@@ -164,11 +180,97 @@ async function check(name, expect, fn) {
       },
       "users/erin/history/2026-09-17": increment(5),
     }));
+  // ── 1.3.1 security pass: emergencyUnlock/expiry is immutable for the owner ─
+  // Only a full users/$uid delete may remove it (covered by Delete Account above).
+  await check("emergencyUnlock/expiry: owner changing it is rejected", "fail",
+    () => set(ref(erin, "users/erin/emergencyUnlock/expiry"), Date.now()));
+  await check("emergencyUnlock/expiry: owner removing it is rejected", "fail",
+    () => remove(ref(erin, "users/erin/emergencyUnlock")));
+  await check("emergencyUnlock/expiry: owner nulling it inside a multi-path update is rejected", "fail",
+    () => update(ref(erin), { "users/erin/config/focusActive": false, "users/erin/emergencyUnlock/expiry": null }));
+  await check("emergencyUnlock/expiry: another uid writing it is rejected", "fail",
+    () => set(ref(alice, "users/erin/emergencyUnlock/expiry"), 0));
+
   await check("Session end shape written by ANOTHER uid is denied", "fail",
     () => update(ref(alice), {
       "users/erin/config/focusActive": false,
       "users/erin/sessionState": { isActive: false, originDeviceId: "dev-alice" },
     }));
+
+  // ── Android v0.1 (Phase 6): users/$uid/androidSessionHistory/$key ────────
+  // The phone writes only here: one set() per session at a deterministic key "android-<endedAt>"
+  // (apps/android/.../cloud/CloudRules.kt). No rules change: users/$uid's owner-only write covers it.
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await set(ref(ctx.database(), "users/hana"), {
+      config: cfg("hana"), public: { userName: "HANA" }, emergencyUnlock: { expiry: Date.now() + 3600000 },
+    });
+    await set(ref(ctx.database(), "usernames/hana"), "hana");
+  });
+  const hana = env.authenticatedContext("hana").database();
+  const androidRec = { minutes: 25, timestamp: 1794300000000, status: "completed", reason: "complete", device: "android" };
+  await check("Android: uid writes its own androidSessionHistory record", "pass",
+    () => set(ref(hana, "users/hana/androidSessionHistory/android-1794300000000"), androidRec));
+  await check("Android: the same key again (retry) overwrites, still allowed", "pass",
+    () => set(ref(hana, "users/hana/androidSessionHistory/android-1794300000000"), androidRec));
+  await check("Android: bailed-out record (bailedOut true, minutes 0)", "pass",
+    () => set(ref(hana, "users/hana/androidSessionHistory/android-1794300600000"),
+      { minutes: 0, timestamp: 1794300600000, status: "bailed-out", reason: "bailed-out", device: "android", bailedOut: true }));
+  await check("Android: bailedOut true with minutes > 0 is rejected (mirrors sessionHistory)", "fail",
+    () => set(ref(hana, "users/hana/androidSessionHistory/android-1794300900000"),
+      { minutes: 5, timestamp: 1794300900000, status: "bailed-out", reason: "bailed-out", device: "android", bailedOut: true }));
+  await check("Android: the same shape under sessionHistory is refused (desktop's validate)", "fail",
+    () => set(ref(hana, "users/hana/sessionHistory/x1"), { minutes: 5, timestamp: 1, status: "bailed-out", bailedOut: true }));
+  await check("Android: bailedOut false is rejected (absent, not false)", "fail",
+    () => set(ref(hana, "users/hana/androidSessionHistory/android-2"), { ...androidRec, bailedOut: false }));
+  await check("Android: negative minutes are rejected", "fail",
+    () => set(ref(hana, "users/hana/androidSessionHistory/android-3"), { ...androidRec, minutes: -1 }));
+  await check("Android: minutes as a string is rejected", "fail",
+    () => set(ref(hana, "users/hana/androidSessionHistory/android-4"), { ...androidRec, minutes: "25" }));
+  await check("Android: status as a number is rejected", "fail",
+    () => set(ref(hana, "users/hana/androidSessionHistory/android-5"), { ...androidRec, status: 1 }));
+  await check("Android: reason and device as numbers are rejected", "fail",
+    () => set(ref(hana, "users/hana/androidSessionHistory/android-6"), { ...androidRec, reason: 1, device: 2 }));
+  await check("Android: timestamp as a string is rejected", "fail",
+    () => set(ref(hana, "users/hana/androidSessionHistory/android-7"), { ...androidRec, timestamp: "x" }));
+  await check("Android: aborted record with partial minutes and reason is accepted", "pass",
+    () => set(ref(hana, "users/hana/androidSessionHistory/android-8"),
+      { minutes: 12, timestamp: 1794300900000, status: "aborted", reason: "killed", device: "android" }));
+  await check("Android registration: config + public + usernames/{handle} in one update (desktop's shape, no baselineHoursLost)", "pass",
+    () => update(ref(env.authenticatedContext("ivy").database()), {
+      "users/ivy/config": { userName: "IVY", email: "ivy@example.com", createdAt: new Date().toISOString(),
+        emailVerified: false, onboardingComplete: false, usernameSet: true, username: "ivy" },
+      "users/ivy/public": { userName: "IVY" },
+      "usernames/ivy": "ivy",
+    }));
+  await check("Android registration with a taken handle is refused as a whole", "fail",
+    () => update(ref(env.authenticatedContext("jay").database()), {
+      "users/jay/config": { userName: "IVY", email: "jay@example.com", createdAt: new Date().toISOString(),
+        emailVerified: false, onboardingComplete: false, usernameSet: true, username: "ivy" },
+      "users/jay/public": { userName: "IVY" },
+      "usernames/ivy": "jay",
+    }));
+  const proRec = { at: 1794300000000, source: "android", features: ["day plan", "deeper stats"], price: "S$3", version: 1 };
+  await check("Android Pro waitlist: uid writes its own proInterest", "pass",
+    () => set(ref(hana, "users/hana/proInterest"), proRec));
+  await check("Android Pro waitlist: another uid can't write it", "fail",
+    () => set(ref(alice, "users/hana/proInterest"), proRec));
+  await check("Android Pro waitlist: signed out can't write it", "fail",
+    () => set(ref(env.unauthenticatedContext().database(), "users/hana/proInterest"), proRec));
+  await check("Android: another uid can't write hana's androidSessionHistory", "fail",
+    () => set(ref(alice, "users/hana/androidSessionHistory/android-1"), androidRec));
+  await check("Android: signed out can't write androidSessionHistory", "fail",
+    () => set(ref(env.unauthenticatedContext().database(), "users/hana/androidSessionHistory/android-1"), androidRec));
+  await check("Android: uid reads its own androidSessionHistory", "pass",
+    () => get(ref(hana, "users/hana/androidSessionHistory")));
+  await check("Android: another uid can't read it", "fail",
+    () => get(ref(bob, "users/hana/androidSessionHistory")));
+  await check("Android: Delete Account (usernames by value, then users/$uid + usernames/{key} null)", "pass",
+    async () => {
+      const owned = await get(query(ref(hana, "usernames"), orderByValue(), equalTo("hana")));
+      const updates = { "users/hana": null };
+      owned.forEach((c) => { updates[`usernames/${c.key}`] = null; });
+      return update(ref(hana), updates);
+    });
 
   // ── 1.2.5 theme + accent enums, and the handle privacy rule ───────────────
   for (const theme of ["operator", "notebook", "bento", "botanical"]) {
@@ -196,6 +298,30 @@ async function check(name, expect, fn) {
     await check(`config/baselineHoursLost ${hours} is accepted`, "pass",
       () => set(ref(alice, "users/alice/config/baselineHoursLost"), hours));
   }
+  // ── Parrot companion settings ─────────────────────────────────────────────
+  const companion = "users/alice/config/companion";
+  for (const [key, value] of [
+    ["enabled", true], ["enabled", false], ["nudgeAfterMin", 30], ["nudgeAfterMin", 240],
+    ["quietStart", "22:00"], ["quietEnd", "07:30"], ["v", 1],
+  ]) {
+    await check(`config/companion/${key} ${JSON.stringify(value)} is accepted`, "pass",
+      () => set(ref(alice, `${companion}/${key}`), value));
+  }
+  await check("config/companion accepts the whole object in one set", "pass",
+    () => set(ref(alice, companion), { enabled: true, nudgeAfterMin: 30, quietStart: "22:00", quietEnd: "08:00", v: 1 }));
+  for (const [key, value] of [
+    ["nudgeAfterMin", 29], ["nudgeAfterMin", 241], ["nudgeAfterMin", "45"],
+    ["quietStart", "24:00"], ["quietStart", "7:30"], ["quietEnd", "22:00x"],
+    ["enabled", "yes"], ["v", 2], ["foo", 1],
+  ]) {
+    await check(`config/companion/${key} ${JSON.stringify(value)} is rejected`, "fail",
+      () => set(ref(alice, `${companion}/${key}`), value));
+  }
+  await check("another user can't write config/companion", "fail",
+    () => set(ref(bob, `${companion}/enabled`), false));
+  await check("anon can't write config/companion", "fail",
+    () => set(ref(env.unauthenticatedContext().database(), `${companion}/enabled`), false));
+
   await check("config/baselineHoursLost 25 is rejected", "fail",
     () => set(ref(alice, "users/alice/config/baselineHoursLost"), 25));
   await check("config/baselineHoursLost -1 is rejected", "fail",
@@ -306,6 +432,18 @@ async function check(name, expect, fn) {
     () => push(ref(anon, "research/payIntent"), pay({ email: "a@b.c" })));
   await check("research/payIntent: a client-chosen ts is rejected", "fail",
     () => push(ref(anon, "research/payIntent"), pay({ ts: 1_700_000_000_000 })));
+  await check("research/payIntent: v other than 1 is rejected", "fail",
+    () => push(ref(anon, "research/payIntent"), pay({ v: 2 })));
+  await check("research/payIntent: a missing child is rejected", "fail",
+    () => push(ref(anon, "research/payIntent"), { plan: "pack-pro-3sgd", v: 1 }));
+  await check("research/payIntent: point read of one record is rejected", "fail",
+    () => get(ref(anon, "research/payIntent/anything")));
+  await check("research/payIntent: deleting an existing record is rejected", "fail",
+    async () => {
+      const r = push(ref(anon, "research/payIntent"));
+      await set(r, pay());
+      await remove(r);
+    });
 
   // Opening research/* must not have opened anything else.
   await check("anonymous write to users/* is still rejected", "fail",
@@ -345,6 +483,9 @@ async function check(name, expect, fn) {
       erin_history_today: (await get(ref(db, "users/erin/history/2026-09-17"))).val(),
       erin_history_entry_timestamp_is_number:
         typeof (await get(ref(db, `users/erin/sessionHistory/${erinHistoryKey}/timestamp`))).val() === "number",
+      hana_gone_after_delete: (await get(ref(db, "users/hana"))).val() === null,
+      hana_handle_released: (await get(ref(db, "usernames/hana"))).val() === null,
+      jay_nothing_landed: (await get(ref(db, "users/jay"))).val() === null,
       erin_emergencyUnlock_kept:
         typeof (await get(ref(db, "users/erin/emergencyUnlock/expiry"))).val() === "number",
     };

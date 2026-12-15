@@ -1,0 +1,278 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid && (!newData.exists() || newData.child('emergencyUnlock/expiry').val() === data.child('emergencyUnlock/expiry').val()) && (!(data.child('sessionState/guard').val() === 2 && data.child('sessionState/isActive').val() === true && data.child('sessionState/endTime').isNumber() && data.child('sessionState/endTime').val() > now + 120000 && !(data.child('sessionState/bailoutEnd').isNumber() && data.child('sessionState/bailoutEnd').val() <= now)) || (newData.child('sessionState/isActive').val() === true && newData.child('sessionState/guard').val() === 2 && newData.child('sessionState/endTime').isNumber() && newData.child('sessionState/endTime').val() >= data.child('sessionState/endTime').val() && (newData.child('config/focusActive').val() === true || data.child('config/focusActive').val() !== true) && newData.child('isLocked').val() === data.child('isLocked').val() && ((data.child('sessionState/bailoutEnd').exists() && newData.child('sessionState/bailoutEnd').val() === data.child('sessionState/bailoutEnd').val()) || (!data.child('sessionState/bailoutEnd').exists() && (!newData.child('sessionState/bailoutEnd').exists() || (newData.child('sessionState/bailoutEnd').isNumber() && newData.child('sessionState/bailoutEnd').val() >= now + 270000))))))",
+        "config": {
+          "theme": { ".validate": "newData.isString() && newData.val().matches(/^(operator|notebook|bento|botanical)$/)" },
+          "weeklyGoal": { ".validate": "newData.val() === 3 || newData.val() === 5 || newData.val() === 7" },
+          "weeklyGoalNext": {
+            ".validate": "newData.hasChildren(['goal','from'])",
+            "goal": { ".validate": "newData.val() === 0 || newData.val() === 3 || newData.val() === 5 || newData.val() === 7" },
+            "from": { ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/)" },
+            "$other": { ".validate": false }
+          },
+          "userName": { ".validate": "newData.isString() && newData.val().length <= 64" },
+          "themeAccent": { ".validate": "newData.isString() && newData.val().matches(/^(orange|sage|lavender|teal)$/)" },
+          "baselineHoursLost": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 24" },
+          "baselineAt": { ".validate": "newData.val() === now" },
+          "study": {
+            ".validate": "newData.hasChildren(['consented','consentedAt','v'])",
+            "consented": { ".validate": "newData.isBoolean()" },
+            "consentedAt": { ".validate": "newData.val() === now" },
+            "v": { ".validate": "newData.val() === 1" },
+            "$other": { ".validate": false }
+          },
+          "followupHoursLost": {
+            ".validate": "!data.exists() && newData.hasChildren(['value','askedAt','answeredAt'])",
+            "value": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 24" },
+            "askedAt": { ".validate": "newData.isNumber() && newData.val() <= now" },
+            "answeredAt": { ".validate": "newData.val() === now" },
+            "$other": { ".validate": false }
+          },
+          "companion": {
+            "enabled": { ".validate": "newData.isBoolean()" },
+            "nudgeAfterMin": { ".validate": "newData.isNumber() && newData.val() >= 30 && newData.val() <= 240" },
+            "quietStart": { ".validate": "newData.isString() && newData.val().matches(/^([01][0-9]|2[0-3]):[0-5][0-9]$/)" },
+            "quietEnd": { ".validate": "newData.isString() && newData.val().matches(/^([01][0-9]|2[0-3]):[0-5][0-9]$/)" },
+            "v": { ".validate": "newData.val() === 1" },
+            "$other": { ".validate": false }
+          },
+          "username": { ".validate": "data.val() === newData.val() || (newData.isString() && newData.val().matches(/^[a-z0-9_]{1,20}$/) && newData.parent().parent().parent().parent().child('usernames/' + newData.val()).val() === $uid && (!data.exists() || !newData.parent().parent().parent().parent().child('usernames/' + data.val()).exists()))" }
+        },
+        "proInterest": {
+          ".validate": "newData.hasChildren(['at','source','version'])",
+          "at": { ".validate": "newData.isNumber() && newData.val() <= now + 60000" },
+          "source": { ".validate": "newData.val() === 'desktop' || newData.val() === 'android'" },
+          "notify": { ".validate": "newData.isBoolean()" },
+          "price": { ".validate": "newData.isString() && newData.val().matches(/^(S\\$2|S\\$3|S\\$5|I wouldn't pay)$/)" },
+          "features": { "$i": { ".validate": "$i.matches(/^[0-4]$/) && newData.isString() && newData.val().matches(/^(parrot outfits and perches|day plan|the pack pro|deeper stats|scheduled sessions)$/)" } },
+          "version": { ".validate": "newData.val() === 1" },
+          "$other": { ".validate": false }
+        },
+
+        "sessionHistory": {
+          ".indexOn": ["timestamp"],
+          "$entry": {
+            "minutes": { ".validate": "newData.isNumber() && newData.val() >= 0 && (newData.val() <= 300 || (newData.val() <= 1440 && newData.parent().child('device').val() === 'android'))" },
+            "bailedOut": { ".validate": "newData.isBoolean()" },
+            "status": { ".validate": "newData.isString() && newData.val().length <= 32" },
+            "timestamp": { ".validate": "newData.isNumber() && newData.val() <= now + 86400000" },
+            "device": { ".validate": "newData.isString() && newData.val().matches(/^(android|windows|web)$/)" },
+            "sessionId": { ".validate": "newData.isString() && newData.val().length <= 64" },
+            "deviceId": { ".validate": "newData.isString() && newData.val().length <= 64" },
+            "kind": { ".validate": "newData.isString() && newData.val().matches(/^(manual|scheduled)$/)" },
+            "schedule": { ".validate": "newData.isString() && newData.val().matches(/^(night|morning|focus|me|own)$/)" },
+            "objective": { ".validate": "newData.isString() && newData.val().length <= 500" },
+            ".validate": "!data.exists() && (!newData.hasChild('bailedOut') || (newData.child('bailedOut').val() === true && newData.child('minutes').val() === 0))"
+          }
+        },
+
+        "history": {
+          "$date": {
+            ".validate": "$date.matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/) && newData.isNumber() && newData.val() >= 0 && newData.val() <= 1440 && (!data.exists() || newData.val() >= data.val())"
+          }
+        },
+
+        "sessionState": {
+          ".validate": "newData.hasChild('isActive')",
+          "isActive": { ".validate": "newData.isBoolean()" },
+          "endTime": { ".validate": "newData.isNumber() && newData.val() <= now + 87300000" },
+          "startedAt": { ".validate": "newData.isNumber() && newData.val() <= now + 86400000" },
+          "lengthMs": { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 87300000" },
+          "objective": { ".validate": "newData.isString() && newData.val().length <= 500" },
+          "blockedUrls": { "$i": { ".validate": "newData.isString() && newData.val().length <= 2048" } },
+          "originDeviceId": { ".validate": "newData.isString() && newData.val().length <= 64" },
+          "id": { ".validate": "newData.isString() && newData.val().length <= 64" },
+          "kind": { ".validate": "newData.isString() && newData.val().matches(/^(manual|scheduled)$/)" },
+          "endReason": { ".validate": "newData.isString() && newData.val().length <= 32" },
+          "endedAt": { ".validate": "newData.isNumber() && newData.val() <= now + 86400000" },
+          "v": { ".validate": "newData.isNumber()" },
+          "guard": { ".validate": "newData.val() === 2" },
+          "bailoutEnd": { ".validate": "newData.isNumber() && newData.val() <= now + 900000" },
+          "bailoutBy": { ".validate": "newData.isString() && newData.val().length <= 64" }
+        },
+
+        "devices": {
+          "$deviceId": {
+            ".validate": "$deviceId.length <= 64",
+            "name": { ".validate": "newData.isString() && newData.val().length <= 60" },
+            "minutesToday": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+            "lastSync": { ".validate": "newData.isNumber()" },
+            "platform": { ".validate": "newData.isString() && newData.val().matches(/^(android|windows|web)$/)" },
+            "fcmToken": { ".validate": "newData.isString() && newData.val().length <= 4096" },
+            "fcmUpdatedAt": { ".validate": "newData.val() === now" },
+            "lastSeen": { ".validate": "newData.val() === now" },
+            "kind": { ".validate": "newData.isString() && newData.val().matches(/^(android|windows|web)$/)" }
+          }
+        },
+
+        "sessionDevices": {
+          "$sessionId": {
+            ".validate": "$sessionId.length <= 64",
+            "$deviceId": {
+              ".validate": "$deviceId.length <= 64 && newData.hasChildren(['lockedMinutes', 'from', 'to']) && (data.exists() || (root.child('users').child($uid).child('sessionState/id').val() === $sessionId && root.child('users').child($uid).child('sessionState/isActive').val() === true))",
+              "from": { ".validate": "newData.isNumber() && (data.exists() ? newData.val() === data.val() : (newData.val() >= root.child('users').child($uid).child('sessionState/startedAt').val() - 120000 && newData.val() <= now + 120000))" },
+              "to": { ".validate": "newData.isNumber() && newData.val() >= newData.parent().child('from').val() && newData.val() <= now + 120000 && (!data.exists() || newData.val() >= data.val())" },
+              "lockedMinutes": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() % 1 === 0 && newData.val() <= 1440 && (!data.exists() || newData.val() >= data.val()) && newData.val() <= (newData.parent().child('to').val() - newData.parent().child('from').val()) / 60000 + 1" },
+              "$other": { ".validate": false }
+            }
+          }
+        },
+
+        "schedules": {
+          ".validate": "newData.parent().child('config').exists()",
+          "$id": {
+            ".validate": "$id.length <= 64 && newData.hasChildren(['days', 'startMin', 'endMin', 'enabled', 'deviceId', 'updatedAt'])",
+            "days": { ".validate": "newData.isString() && newData.val().matches(/^[1-7]{1,7}$/)" },
+            "startMin": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 1439" },
+            "endMin": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 1439" },
+            "enabled": { ".validate": "newData.isBoolean()" },
+            "deviceId": { ".validate": "newData.isString() && newData.val().length <= 64" },
+            "updatedAt": { ".validate": "newData.val() === now" },
+            "$other": { ".validate": false }
+          }
+        },
+
+        "customBlocks": { "$k": { ".validate": "newData.isString() && newData.val().length <= 2048" } },
+        "permanentBlocks": { "$k": { ".validate": "newData.isString() && newData.val().length <= 2048" } },
+        "removedDefaults": { "$k": { ".validate": "!newData.isString() || newData.val().length <= 2048" } },
+        "blockedApps": { "$k": { ".validate": "newData.isString() && newData.val().length <= 260" } },
+        "permanentExe": { "$k": { ".validate": "newData.isString() && newData.val().length <= 260" } },
+        "settings": { "calendarUrl": { ".validate": "newData.isString() && newData.val().length <= 2048" } },
+
+        "entitlements": { ".validate": false },
+
+        "androidSessionHistory": {
+          "$entry": {
+            "minutes": { ".validate": "newData.isNumber() && newData.val() >= 0 && (newData.val() <= 240 || (newData.val() <= 1440 && newData.parent().child('device').val() === 'android'))" },
+            "bailedOut": { ".validate": "newData.isBoolean()" },
+            "status": { ".validate": "newData.isString()" },
+            "reason": { ".validate": "newData.isString()" },
+            "device": { ".validate": "newData.isString()" },
+            "timestamp": { ".validate": "newData.isNumber()" },
+            ".validate": "!newData.hasChild('bailedOut') || (newData.child('bailedOut').val() === true && newData.child('minutes').val() === 0)"
+          }
+        },
+
+        "public": {
+          ".read": "auth != null",
+          "userName": { ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_]{1,20}$/)" },
+          "$other": { ".validate": false }
+        },
+        "pack": {
+          ".read": "auth != null && root.child('users/' + $uid + '/friends/' + auth.uid).exists()",
+          ".validate": "newData.hasChildren(['week', 'minutes']) && newData.parent().child('config').exists()",
+          "week": { ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/)" },
+          "minutes": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 10080" },
+          "$other": { ".validate": false }
+        },
+        "presence": {
+          ".validate": "newData.parent().child('config').exists()",
+          ".read": "auth != null && (auth.uid === $uid || root.child('users/' + $uid + '/friends/' + auth.uid).exists())",
+          "state": { ".validate": "newData.isString() && newData.val().length <= 32" },
+          "lastChanged": { ".validate": "newData.isNumber()" },
+          "$deviceId": {
+            ".validate": "$deviceId.length <= 64 && newData.hasChildren(['state', 'lastChanged'])",
+            "state": { ".validate": "newData.isString() && newData.val().matches(/^(locked-in|online|offline)$/)" },
+            "lastChanged": { ".validate": "newData.isNumber() && newData.val() <= now + 300000" },
+            "$other": { ".validate": false }
+          }
+        },
+        "friends": {
+          "$fid": {
+            ".write": "auth != null && auth.uid === $fid && !newData.exists()",
+            ".validate": "newData.val() === true && $fid !== $uid && auth.token.email_verified === true"
+          }
+        },
+        "openTabs": { ".validate": false, "$k": { ".validate": false } },
+        "extension_state": {
+          ".validate": "newData.parent().child('config').exists()",
+          "$k": { ".validate": "newData.parent().parent().child('config').exists()" }
+        }
+      }
+    },
+
+    "usernames": {
+      ".read": "auth != null && query.orderByValue && query.equalTo == auth.uid",
+      ".indexOn": ".value",
+      "$name": {
+        ".read": "auth != null",
+        ".write": "auth != null && ((!newData.exists() && (!data.exists() || data.val() === auth.uid)) || (newData.val() === auth.uid && (!data.exists() || data.val() === auth.uid) && $name.matches(/^[a-z0-9_]{1,20}$/) && (auth.token.email_verified === true || data.val() === auth.uid || (!root.child('users/' + auth.uid + '/config/username').exists() && !root.child('users/' + auth.uid + '/username').exists()))))"
+      }
+    },
+
+    "friendRequests": {
+      "$target": {
+        ".read": "auth != null && auth.uid === $target",
+        ".write": "auth != null && auth.uid === $target && !newData.exists()",
+        "$from": {
+          ".write": "auth != null && ((auth.uid === $from && !data.exists() && newData.exists() && auth.token.email_verified === true) || (!newData.exists() && (auth.uid === $target || auth.uid === $from)))",
+          ".validate": "$from !== $target && newData.hasChildren(['from', 'at']) && newData.child('from').val() === $from && newData.parent().parent().parent().child('users/' + $target + '/config').exists() && newData.parent().parent().parent().child('users/' + $from + '/friends/' + $target).val() === true",
+          "from": { ".validate": "newData.isString()" },
+          "at": { ".validate": "newData.val() === now" },
+          "$other": { ".validate": false }
+        }
+      }
+    },
+
+    "entitlements": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": false
+      }
+    },
+
+    "config": {
+      "paywall": {
+        "enabled": { ".read": true, ".write": false },
+        "launchedAt": { ".read": true, ".write": false }
+      }
+    },
+
+    "purchaseTokens": { ".read": false, ".write": false },
+    "rtdnSeen": { ".read": false, ".write": false },
+
+    "leaderboard": {
+      ".read": "auth != null",
+      ".write": false
+    },
+
+    "global_session": {
+      ".read": false,
+      ".write": false
+    },
+
+    "research": {
+      "quiz": {
+        "$id": {
+          ".read": false,
+          ".write": "!data.exists() && $id.matches(/^[-0-9A-Za-z_]{20}$/)",
+          ".validate": "newData.hasChildren(['worstApp', 'hoursLost', 'examsSoon', 'ts', 'v'])",
+          "worstApp": { ".validate": "newData.isString() && newData.val().matches(/^(discord|youtube|tiktok|games|instagram|other)$/)" },
+          "hoursLost": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 12" },
+          "examsSoon": { ".validate": "newData.isBoolean()" },
+          "ts": { ".validate": "newData.val() === now" },
+          "v": { ".validate": "newData.val() === 1" },
+          "$other": { ".validate": false }
+        }
+      },
+
+      "payIntent": {
+        "$id": {
+          ".read": false,
+          ".write": "!data.exists() && $id.matches(/^[-0-9A-Za-z_]{20}$/)",
+          ".validate": "newData.hasChildren(['plan', 'ts', 'v'])",
+          "plan": { ".validate": "newData.val() === 'pack-pro-3sgd'" },
+          "ts": { ".validate": "newData.val() === now" },
+          "v": { ".validate": "newData.val() === 1" },
+          "$other": { ".validate": false }
+        }
+      }
+    }
+  }
+}

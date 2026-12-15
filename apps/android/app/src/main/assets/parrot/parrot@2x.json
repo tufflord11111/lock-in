@@ -1,0 +1,2541 @@
+{
+  "frames": [
+    {
+      "filename": "idle_0",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 167
+    },
+    {
+      "filename": "idle_1",
+      "frame": {
+        "x": 336,
+        "y": 0,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 167
+    },
+    {
+      "filename": "idle_2",
+      "frame": {
+        "x": 672,
+        "y": 0,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 167
+    },
+    {
+      "filename": "idle_3",
+      "frame": {
+        "x": 1008,
+        "y": 0,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 167
+    },
+    {
+      "filename": "idle_blink_0",
+      "frame": {
+        "x": 0,
+        "y": 304,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 83
+    },
+    {
+      "filename": "idle_blink_1",
+      "frame": {
+        "x": 336,
+        "y": 304,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 83
+    },
+    {
+      "filename": "idle_blink_2",
+      "frame": {
+        "x": 672,
+        "y": 304,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 83
+    },
+    {
+      "filename": "idle_preen_0",
+      "frame": {
+        "x": 0,
+        "y": 608,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 125
+    },
+    {
+      "filename": "idle_preen_1",
+      "frame": {
+        "x": 336,
+        "y": 608,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 125
+    },
+    {
+      "filename": "idle_preen_2",
+      "frame": {
+        "x": 672,
+        "y": 608,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 125
+    },
+    {
+      "filename": "idle_preen_3",
+      "frame": {
+        "x": 1008,
+        "y": 608,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 125
+    },
+    {
+      "filename": "idle_preen_4",
+      "frame": {
+        "x": 1344,
+        "y": 608,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 125
+    },
+    {
+      "filename": "idle_preen_5",
+      "frame": {
+        "x": 1680,
+        "y": 608,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 125
+    },
+    {
+      "filename": "idle_preen_6",
+      "frame": {
+        "x": 2016,
+        "y": 608,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 125
+    },
+    {
+      "filename": "idle_preen_7",
+      "frame": {
+        "x": 2352,
+        "y": 608,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 125
+    },
+    {
+      "filename": "walk_0",
+      "frame": {
+        "x": 0,
+        "y": 912,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 100
+    },
+    {
+      "filename": "walk_1",
+      "frame": {
+        "x": 336,
+        "y": 912,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 100
+    },
+    {
+      "filename": "walk_2",
+      "frame": {
+        "x": 672,
+        "y": 912,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 100
+    },
+    {
+      "filename": "walk_3",
+      "frame": {
+        "x": 1008,
+        "y": 912,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 100
+    },
+    {
+      "filename": "walk_4",
+      "frame": {
+        "x": 1344,
+        "y": 912,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 100
+    },
+    {
+      "filename": "walk_5",
+      "frame": {
+        "x": 1680,
+        "y": 912,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 100
+    },
+    {
+      "filename": "walk_6",
+      "frame": {
+        "x": 2016,
+        "y": 912,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 100
+    },
+    {
+      "filename": "walk_7",
+      "frame": {
+        "x": 2352,
+        "y": 912,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 100
+    },
+    {
+      "filename": "takeoff_0",
+      "frame": {
+        "x": 0,
+        "y": 1216,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 83
+    },
+    {
+      "filename": "takeoff_1",
+      "frame": {
+        "x": 336,
+        "y": 1216,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 83
+    },
+    {
+      "filename": "takeoff_2",
+      "frame": {
+        "x": 672,
+        "y": 1216,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 83
+    },
+    {
+      "filename": "takeoff_3",
+      "frame": {
+        "x": 1008,
+        "y": 1216,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 83
+    },
+    {
+      "filename": "takeoff_4",
+      "frame": {
+        "x": 1344,
+        "y": 1216,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 83
+    },
+    {
+      "filename": "fly_0",
+      "frame": {
+        "x": 0,
+        "y": 1520,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 83
+    },
+    {
+      "filename": "fly_1",
+      "frame": {
+        "x": 336,
+        "y": 1520,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 83
+    },
+    {
+      "filename": "fly_2",
+      "frame": {
+        "x": 672,
+        "y": 1520,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 83
+    },
+    {
+      "filename": "fly_3",
+      "frame": {
+        "x": 1008,
+        "y": 1520,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 83
+    },
+    {
+      "filename": "fly_4",
+      "frame": {
+        "x": 1344,
+        "y": 1520,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 83
+    },
+    {
+      "filename": "fly_5",
+      "frame": {
+        "x": 1680,
+        "y": 1520,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 83
+    },
+    {
+      "filename": "land_0",
+      "frame": {
+        "x": 0,
+        "y": 1824,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 83
+    },
+    {
+      "filename": "land_1",
+      "frame": {
+        "x": 336,
+        "y": 1824,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 83
+    },
+    {
+      "filename": "land_2",
+      "frame": {
+        "x": 672,
+        "y": 1824,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 83
+    },
+    {
+      "filename": "land_3",
+      "frame": {
+        "x": 1008,
+        "y": 1824,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 83
+    },
+    {
+      "filename": "land_4",
+      "frame": {
+        "x": 1344,
+        "y": 1824,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 83
+    },
+    {
+      "filename": "perch_0",
+      "frame": {
+        "x": 0,
+        "y": 2128,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 250
+    },
+    {
+      "filename": "perch_1",
+      "frame": {
+        "x": 336,
+        "y": 2128,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 250
+    },
+    {
+      "filename": "perch_2",
+      "frame": {
+        "x": 672,
+        "y": 2128,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 250
+    },
+    {
+      "filename": "perch_3",
+      "frame": {
+        "x": 1008,
+        "y": 2128,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 250
+    },
+    {
+      "filename": "sleep_0",
+      "frame": {
+        "x": 0,
+        "y": 2432,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 500
+    },
+    {
+      "filename": "sleep_1",
+      "frame": {
+        "x": 336,
+        "y": 2432,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 500
+    },
+    {
+      "filename": "sleep_2",
+      "frame": {
+        "x": 672,
+        "y": 2432,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 500
+    },
+    {
+      "filename": "sleep_3",
+      "frame": {
+        "x": 1008,
+        "y": 2432,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 500
+    },
+    {
+      "filename": "talk_0",
+      "frame": {
+        "x": 0,
+        "y": 2736,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 125
+    },
+    {
+      "filename": "talk_1",
+      "frame": {
+        "x": 336,
+        "y": 2736,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 125
+    },
+    {
+      "filename": "talk_2",
+      "frame": {
+        "x": 672,
+        "y": 2736,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 125
+    },
+    {
+      "filename": "talk_3",
+      "frame": {
+        "x": 1008,
+        "y": 2736,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 125
+    },
+    {
+      "filename": "talk_4",
+      "frame": {
+        "x": 1344,
+        "y": 2736,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 125
+    },
+    {
+      "filename": "talk_5",
+      "frame": {
+        "x": 1680,
+        "y": 2736,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 125
+    },
+    {
+      "filename": "drag_0",
+      "frame": {
+        "x": 0,
+        "y": 3040,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 125
+    },
+    {
+      "filename": "drag_1",
+      "frame": {
+        "x": 336,
+        "y": 3040,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 125
+    },
+    {
+      "filename": "drag_2",
+      "frame": {
+        "x": 672,
+        "y": 3040,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 125
+    },
+    {
+      "filename": "drag_3",
+      "frame": {
+        "x": 1008,
+        "y": 3040,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 125
+    },
+    {
+      "filename": "wake_0",
+      "frame": {
+        "x": 0,
+        "y": 3344,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 100
+    },
+    {
+      "filename": "wake_1",
+      "frame": {
+        "x": 336,
+        "y": 3344,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 100
+    },
+    {
+      "filename": "wake_2",
+      "frame": {
+        "x": 672,
+        "y": 3344,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 100
+    },
+    {
+      "filename": "wake_3",
+      "frame": {
+        "x": 1008,
+        "y": 3344,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 100
+    },
+    {
+      "filename": "wake_4",
+      "frame": {
+        "x": 1344,
+        "y": 3344,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 100
+    },
+    {
+      "filename": "peck_0",
+      "frame": {
+        "x": 0,
+        "y": 3648,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 100
+    },
+    {
+      "filename": "peck_1",
+      "frame": {
+        "x": 336,
+        "y": 3648,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 100
+    },
+    {
+      "filename": "peck_2",
+      "frame": {
+        "x": 672,
+        "y": 3648,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 100
+    },
+    {
+      "filename": "peck_3",
+      "frame": {
+        "x": 1008,
+        "y": 3648,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 100
+    },
+    {
+      "filename": "peck_4",
+      "frame": {
+        "x": 1344,
+        "y": 3648,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 100
+    },
+    {
+      "filename": "peck_5",
+      "frame": {
+        "x": 1680,
+        "y": 3648,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 100
+    },
+    {
+      "filename": "happy_0",
+      "frame": {
+        "x": 0,
+        "y": 3952,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 100
+    },
+    {
+      "filename": "happy_1",
+      "frame": {
+        "x": 336,
+        "y": 3952,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 100
+    },
+    {
+      "filename": "happy_2",
+      "frame": {
+        "x": 672,
+        "y": 3952,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 100
+    },
+    {
+      "filename": "happy_3",
+      "frame": {
+        "x": 1008,
+        "y": 3952,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 100
+    },
+    {
+      "filename": "happy_4",
+      "frame": {
+        "x": 1344,
+        "y": 3952,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 100
+    },
+    {
+      "filename": "happy_5",
+      "frame": {
+        "x": 1680,
+        "y": 3952,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 100
+    },
+    {
+      "filename": "happy_6",
+      "frame": {
+        "x": 2016,
+        "y": 3952,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 100
+    },
+    {
+      "filename": "happy_7",
+      "frame": {
+        "x": 2352,
+        "y": 3952,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 100
+    },
+    {
+      "filename": "sad_0",
+      "frame": {
+        "x": 0,
+        "y": 4256,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 167
+    },
+    {
+      "filename": "sad_1",
+      "frame": {
+        "x": 336,
+        "y": 4256,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 167
+    },
+    {
+      "filename": "sad_2",
+      "frame": {
+        "x": 672,
+        "y": 4256,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 167
+    },
+    {
+      "filename": "sad_3",
+      "frame": {
+        "x": 1008,
+        "y": 4256,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 167
+    },
+    {
+      "filename": "sad_4",
+      "frame": {
+        "x": 1344,
+        "y": 4256,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 167
+    },
+    {
+      "filename": "sad_5",
+      "frame": {
+        "x": 1680,
+        "y": 4256,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 167
+    },
+    {
+      "filename": "yawn_0",
+      "frame": {
+        "x": 0,
+        "y": 4560,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 125
+    },
+    {
+      "filename": "yawn_1",
+      "frame": {
+        "x": 336,
+        "y": 4560,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 125
+    },
+    {
+      "filename": "yawn_2",
+      "frame": {
+        "x": 672,
+        "y": 4560,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 125
+    },
+    {
+      "filename": "yawn_3",
+      "frame": {
+        "x": 1008,
+        "y": 4560,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 125
+    },
+    {
+      "filename": "yawn_4",
+      "frame": {
+        "x": 1344,
+        "y": 4560,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 125
+    },
+    {
+      "filename": "yawn_5",
+      "frame": {
+        "x": 1680,
+        "y": 4560,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 125
+    },
+    {
+      "filename": "yawn_6",
+      "frame": {
+        "x": 2016,
+        "y": 4560,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 125
+    },
+    {
+      "filename": "yawn_7",
+      "frame": {
+        "x": 2352,
+        "y": 4560,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 125
+    },
+    {
+      "filename": "droopy_idle_0",
+      "frame": {
+        "x": 0,
+        "y": 4864,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 250
+    },
+    {
+      "filename": "droopy_idle_1",
+      "frame": {
+        "x": 336,
+        "y": 4864,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 250
+    },
+    {
+      "filename": "droopy_idle_2",
+      "frame": {
+        "x": 672,
+        "y": 4864,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 250
+    },
+    {
+      "filename": "droopy_idle_3",
+      "frame": {
+        "x": 1008,
+        "y": 4864,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 250
+    },
+    {
+      "filename": "droopy_idle_4",
+      "frame": {
+        "x": 1344,
+        "y": 4864,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 250
+    },
+    {
+      "filename": "droopy_idle_5",
+      "frame": {
+        "x": 1680,
+        "y": 4864,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 250
+    },
+    {
+      "filename": "pet_0",
+      "frame": {
+        "x": 0,
+        "y": 5168,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 167
+    },
+    {
+      "filename": "pet_1",
+      "frame": {
+        "x": 336,
+        "y": 5168,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 167
+    },
+    {
+      "filename": "pet_2",
+      "frame": {
+        "x": 672,
+        "y": 5168,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 167
+    },
+    {
+      "filename": "pet_3",
+      "frame": {
+        "x": 1008,
+        "y": 5168,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 167
+    },
+    {
+      "filename": "pet_4",
+      "frame": {
+        "x": 1344,
+        "y": 5168,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 167
+    },
+    {
+      "filename": "pet_5",
+      "frame": {
+        "x": 1680,
+        "y": 5168,
+        "w": 336,
+        "h": 304
+      },
+      "duration": 167
+    }
+  ],
+  "meta": {
+    "app": "art/parrot/scripts/build.py",
+    "image": "parrot@2x.png",
+    "format": "RGBA8888",
+    "size": {
+      "w": 4032,
+      "h": 5472
+    },
+    "scale": 2.0,
+    "cell": {
+      "w": 336,
+      "h": 304
+    },
+    "baseline": 243.2,
+    "frameTags": [
+      {
+        "name": "idle",
+        "from": 0,
+        "to": 3,
+        "direction": "forward",
+        "fps": 6,
+        "loop": true
+      },
+      {
+        "name": "idle_blink",
+        "from": 4,
+        "to": 6,
+        "direction": "forward",
+        "fps": 12,
+        "loop": false
+      },
+      {
+        "name": "idle_preen",
+        "from": 7,
+        "to": 14,
+        "direction": "forward",
+        "fps": 8,
+        "loop": false
+      },
+      {
+        "name": "walk",
+        "from": 15,
+        "to": 22,
+        "direction": "forward",
+        "fps": 10,
+        "loop": true
+      },
+      {
+        "name": "takeoff",
+        "from": 23,
+        "to": 27,
+        "direction": "forward",
+        "fps": 12,
+        "loop": false
+      },
+      {
+        "name": "fly",
+        "from": 28,
+        "to": 33,
+        "direction": "forward",
+        "fps": 12,
+        "loop": true
+      },
+      {
+        "name": "land",
+        "from": 34,
+        "to": 38,
+        "direction": "forward",
+        "fps": 12,
+        "loop": false
+      },
+      {
+        "name": "perch",
+        "from": 39,
+        "to": 42,
+        "direction": "forward",
+        "fps": 4,
+        "loop": true
+      },
+      {
+        "name": "sleep",
+        "from": 43,
+        "to": 46,
+        "direction": "forward",
+        "fps": 2,
+        "loop": true
+      },
+      {
+        "name": "talk",
+        "from": 47,
+        "to": 52,
+        "direction": "forward",
+        "fps": 8,
+        "loop": true
+      },
+      {
+        "name": "drag",
+        "from": 53,
+        "to": 56,
+        "direction": "forward",
+        "fps": 8,
+        "loop": true
+      },
+      {
+        "name": "wake",
+        "from": 57,
+        "to": 61,
+        "direction": "forward",
+        "fps": 10,
+        "loop": false
+      },
+      {
+        "name": "peck",
+        "from": 62,
+        "to": 67,
+        "direction": "forward",
+        "fps": 10,
+        "loop": false
+      },
+      {
+        "name": "happy",
+        "from": 68,
+        "to": 75,
+        "direction": "forward",
+        "fps": 10,
+        "loop": false
+      },
+      {
+        "name": "sad",
+        "from": 76,
+        "to": 81,
+        "direction": "forward",
+        "fps": 6,
+        "loop": true
+      },
+      {
+        "name": "yawn",
+        "from": 82,
+        "to": 89,
+        "direction": "forward",
+        "fps": 8,
+        "loop": false
+      },
+      {
+        "name": "droopy_idle",
+        "from": 90,
+        "to": 95,
+        "direction": "forward",
+        "fps": 4,
+        "loop": true
+      },
+      {
+        "name": "pet",
+        "from": 96,
+        "to": 101,
+        "direction": "forward",
+        "fps": 6,
+        "loop": false
+      }
+    ],
+    "eyes": {
+      "idle": [
+        {
+          "x": 254.2,
+          "y": 65.4,
+          "r": 5.7,
+          "open": true
+        },
+        {
+          "x": 254.4,
+          "y": 66.3,
+          "r": 5.7,
+          "open": true
+        },
+        {
+          "x": 255.7,
+          "y": 66.2,
+          "r": 5.7,
+          "open": true
+        },
+        {
+          "x": 258.6,
+          "y": 66.5,
+          "r": 5.7,
+          "open": true
+        }
+      ],
+      "idle_blink": [
+        {
+          "x": 252.3,
+          "y": 70.6,
+          "r": 5.4,
+          "open": true
+        },
+        {
+          "x": 252.0,
+          "y": 73.7,
+          "r": 4.9,
+          "open": false
+        },
+        {
+          "x": 252.6,
+          "y": 76.2,
+          "r": 3.8,
+          "open": false
+        }
+      ],
+      "idle_preen": [
+        {
+          "x": 261.4,
+          "y": 99.4,
+          "r": 5.5,
+          "open": true
+        },
+        {
+          "x": 262.4,
+          "y": 99.7,
+          "r": 3.3,
+          "open": false
+        },
+        {
+          "x": 256.2,
+          "y": 105.1,
+          "r": 3.6,
+          "open": false
+        },
+        {
+          "x": 262.4,
+          "y": 99.7,
+          "r": 3.3,
+          "open": false
+        },
+        {
+          "x": 256.2,
+          "y": 105.1,
+          "r": 3.6,
+          "open": false
+        },
+        {
+          "x": 262.4,
+          "y": 99.7,
+          "r": 3.3,
+          "open": false
+        },
+        {
+          "x": 256.2,
+          "y": 105.1,
+          "r": 3.6,
+          "open": false
+        },
+        {
+          "x": 261.4,
+          "y": 99.4,
+          "r": 5.5,
+          "open": true
+        }
+      ],
+      "walk": [
+        {
+          "x": 254.2,
+          "y": 67.5,
+          "r": 5.7,
+          "open": true
+        },
+        {
+          "x": 254.2,
+          "y": 65.9,
+          "r": 5.7,
+          "open": true
+        },
+        {
+          "x": 254.2,
+          "y": 65.4,
+          "r": 5.7,
+          "open": true
+        },
+        {
+          "x": 254.2,
+          "y": 65.9,
+          "r": 5.7,
+          "open": true
+        },
+        {
+          "x": 254.2,
+          "y": 67.5,
+          "r": 5.7,
+          "open": true
+        },
+        {
+          "x": 254.2,
+          "y": 65.9,
+          "r": 5.7,
+          "open": true
+        },
+        {
+          "x": 254.2,
+          "y": 65.4,
+          "r": 5.7,
+          "open": true
+        },
+        {
+          "x": 254.2,
+          "y": 65.9,
+          "r": 5.7,
+          "open": true
+        }
+      ],
+      "takeoff": [
+        {
+          "x": 254.2,
+          "y": 65.4,
+          "r": 5.7,
+          "open": true
+        },
+        {
+          "x": 250.1,
+          "y": 82.2,
+          "r": 5.5,
+          "open": true
+        },
+        {
+          "x": 255.8,
+          "y": 85.4,
+          "r": 5.1,
+          "open": true
+        },
+        {
+          "x": 251.4,
+          "y": 113.8,
+          "r": 5.3,
+          "open": true
+        },
+        {
+          "x": 264.8,
+          "y": 89.9,
+          "r": 5.7,
+          "open": true
+        }
+      ],
+      "fly": [
+        {
+          "x": 259.3,
+          "y": 121.9,
+          "r": 5.6,
+          "open": true
+        },
+        {
+          "x": 262.5,
+          "y": 105.4,
+          "r": 5.5,
+          "open": true
+        },
+        {
+          "x": 262.3,
+          "y": 96.5,
+          "r": 5.5,
+          "open": true
+        },
+        {
+          "x": 260.1,
+          "y": 105.2,
+          "r": 5.9,
+          "open": true
+        },
+        {
+          "x": 259.4,
+          "y": 127.0,
+          "r": 5.8,
+          "open": true
+        },
+        {
+          "x": 264.8,
+          "y": 126.4,
+          "r": 5.7,
+          "open": true
+        }
+      ],
+      "land": [
+        {
+          "x": 259.1,
+          "y": 107.9,
+          "r": 5.6,
+          "open": true
+        },
+        {
+          "x": 261.3,
+          "y": 60.1,
+          "r": 5.7,
+          "open": true
+        },
+        {
+          "x": 253.4,
+          "y": 108.1,
+          "r": 5.4,
+          "open": true
+        },
+        {
+          "x": 256.1,
+          "y": 67.2,
+          "r": 6.1,
+          "open": true
+        },
+        {
+          "x": 254.2,
+          "y": 65.4,
+          "r": 5.7,
+          "open": true
+        }
+      ],
+      "perch": [
+        {
+          "x": 254.2,
+          "y": 65.4,
+          "r": 5.7,
+          "open": true
+        },
+        {
+          "x": 254.4,
+          "y": 66.3,
+          "r": 5.7,
+          "open": true
+        },
+        {
+          "x": 255.7,
+          "y": 66.2,
+          "r": 5.7,
+          "open": true
+        },
+        {
+          "x": 258.6,
+          "y": 66.5,
+          "r": 5.7,
+          "open": true
+        }
+      ],
+      "talk": [
+        {
+          "x": 254.2,
+          "y": 65.1,
+          "r": 5.4,
+          "open": true
+        },
+        {
+          "x": 253.0,
+          "y": 65.7,
+          "r": 5.4,
+          "open": true
+        },
+        {
+          "x": 252.0,
+          "y": 66.6,
+          "r": 5.7,
+          "open": true
+        },
+        {
+          "x": 251.8,
+          "y": 64.0,
+          "r": 3.1,
+          "open": false
+        },
+        {
+          "x": 252.0,
+          "y": 66.6,
+          "r": 5.7,
+          "open": true
+        },
+        {
+          "x": 253.0,
+          "y": 65.7,
+          "r": 5.4,
+          "open": true
+        }
+      ],
+      "drag": [
+        {
+          "x": 252.6,
+          "y": 44.8,
+          "r": 6.1,
+          "open": true
+        },
+        {
+          "x": 259.0,
+          "y": 83.4,
+          "r": 6.2,
+          "open": true
+        },
+        {
+          "x": 257.9,
+          "y": 74.5,
+          "r": 6.0,
+          "open": true
+        },
+        {
+          "x": 257.1,
+          "y": 54.2,
+          "r": 6.1,
+          "open": true
+        }
+      ],
+      "wake": [
+        {
+          "x": 207.6,
+          "y": 96.6,
+          "r": 3.6,
+          "open": false
+        },
+        {
+          "x": 211.1,
+          "y": 85.8,
+          "r": 3.7,
+          "open": false
+        },
+        {
+          "x": 250.3,
+          "y": 67.4,
+          "r": 6.2,
+          "open": true
+        },
+        {
+          "x": 256.5,
+          "y": 57.1,
+          "r": 6.7,
+          "open": true
+        },
+        {
+          "x": 258.3,
+          "y": 67.4,
+          "r": 6.2,
+          "open": true
+        }
+      ],
+      "peck": [
+        {
+          "x": 254.2,
+          "y": 65.4,
+          "r": 5.7,
+          "open": true
+        },
+        {
+          "x": 255.6,
+          "y": 96.6,
+          "r": 5.3,
+          "open": true
+        },
+        {
+          "x": 262.7,
+          "y": 180.5,
+          "r": 4.5,
+          "open": false
+        },
+        {
+          "x": 255.6,
+          "y": 98.5,
+          "r": 5.4,
+          "open": true
+        },
+        {
+          "x": 262.5,
+          "y": 182.0,
+          "r": 4.5,
+          "open": false
+        },
+        {
+          "x": 254.2,
+          "y": 65.4,
+          "r": 5.7,
+          "open": true
+        }
+      ],
+      "happy": [
+        {
+          "x": 262.3,
+          "y": 64.1,
+          "r": 6.5,
+          "open": true
+        },
+        {
+          "x": 260.3,
+          "y": 58.7,
+          "r": 4.3,
+          "open": true
+        },
+        {
+          "x": 232.8,
+          "y": 63.6,
+          "r": 4.0,
+          "open": true
+        },
+        {
+          "x": 261.6,
+          "y": 69.6,
+          "r": 6.4,
+          "open": true
+        },
+        {
+          "x": 232.8,
+          "y": 63.6,
+          "r": 4.0,
+          "open": true
+        },
+        {
+          "x": 260.3,
+          "y": 58.7,
+          "r": 4.3,
+          "open": true
+        },
+        {
+          "x": 232.8,
+          "y": 63.6,
+          "r": 4.0,
+          "open": true
+        },
+        {
+          "x": 261.6,
+          "y": 69.6,
+          "r": 6.4,
+          "open": true
+        }
+      ],
+      "sad": [
+        {
+          "x": 192.9,
+          "y": 136.1,
+          "r": 3.5,
+          "open": false
+        },
+        {
+          "x": 192.9,
+          "y": 136.1,
+          "r": 3.5,
+          "open": false
+        },
+        {
+          "x": 192.9,
+          "y": 136.1,
+          "r": 3.5,
+          "open": false
+        },
+        {
+          "x": 192.9,
+          "y": 136.1,
+          "r": 3.5,
+          "open": false
+        },
+        {
+          "x": 192.9,
+          "y": 136.1,
+          "r": 3.5,
+          "open": false
+        },
+        {
+          "x": 192.9,
+          "y": 136.1,
+          "r": 3.5,
+          "open": false
+        }
+      ],
+      "yawn": [
+        {
+          "x": 162.9,
+          "y": 94.3,
+          "r": 5.8,
+          "open": true
+        },
+        {
+          "x": 204.4,
+          "y": 95.0,
+          "r": 5.6,
+          "open": true
+        },
+        {
+          "x": 160.8,
+          "y": 96.2,
+          "r": 5.4,
+          "open": true
+        },
+        {
+          "x": 160.8,
+          "y": 96.2,
+          "r": 5.4,
+          "open": true
+        },
+        {
+          "x": 186.6,
+          "y": 108.7,
+          "r": 3.4,
+          "open": false
+        },
+        {
+          "x": 186.6,
+          "y": 108.7,
+          "r": 3.4,
+          "open": false
+        },
+        {
+          "x": 162.9,
+          "y": 94.3,
+          "r": 5.8,
+          "open": true
+        },
+        {
+          "x": 162.9,
+          "y": 94.3,
+          "r": 5.8,
+          "open": true
+        }
+      ],
+      "droopy_idle": [
+        {
+          "x": 186.6,
+          "y": 108.7,
+          "r": 3.4,
+          "open": false
+        },
+        {
+          "x": 186.6,
+          "y": 108.7,
+          "r": 3.4,
+          "open": false
+        },
+        {
+          "x": 186.6,
+          "y": 108.7,
+          "r": 3.4,
+          "open": false
+        },
+        {
+          "x": 186.6,
+          "y": 108.7,
+          "r": 3.4,
+          "open": false
+        },
+        {
+          "x": 186.6,
+          "y": 108.7,
+          "r": 3.4,
+          "open": false
+        },
+        {
+          "x": 186.6,
+          "y": 108.7,
+          "r": 3.4,
+          "open": false
+        }
+      ],
+      "pet": [
+        {
+          "x": 254.2,
+          "y": 65.4,
+          "r": 5.7,
+          "open": true
+        },
+        {
+          "x": 262.4,
+          "y": 99.7,
+          "r": 3.3,
+          "open": false
+        },
+        {
+          "x": 195.8,
+          "y": 71.3,
+          "r": 3.4,
+          "open": false
+        },
+        {
+          "x": 195.7,
+          "y": 74.8,
+          "r": 3.7,
+          "open": false
+        },
+        {
+          "x": 195.8,
+          "y": 71.3,
+          "r": 3.4,
+          "open": false
+        },
+        {
+          "x": 254.2,
+          "y": 65.4,
+          "r": 5.7,
+          "open": true
+        }
+      ]
+    },
+    "head": {
+      "idle": [
+        {
+          "x": 245,
+          "y": 75,
+          "r": 30.8
+        },
+        {
+          "x": 245,
+          "y": 76,
+          "r": 31.2
+        },
+        {
+          "x": 246,
+          "y": 76,
+          "r": 31.2
+        },
+        {
+          "x": 248,
+          "y": 76,
+          "r": 31.6
+        }
+      ],
+      "walk": [
+        {
+          "x": 245,
+          "y": 77,
+          "r": 30.8
+        },
+        {
+          "x": 245,
+          "y": 76,
+          "r": 31.2
+        },
+        {
+          "x": 245,
+          "y": 75,
+          "r": 30.8
+        },
+        {
+          "x": 245,
+          "y": 76,
+          "r": 31.2
+        },
+        {
+          "x": 245,
+          "y": 77,
+          "r": 30.8
+        },
+        {
+          "x": 245,
+          "y": 76,
+          "r": 31.2
+        },
+        {
+          "x": 245,
+          "y": 75,
+          "r": 30.8
+        },
+        {
+          "x": 245,
+          "y": 76,
+          "r": 31.2
+        }
+      ],
+      "perch": [
+        {
+          "x": 245,
+          "y": 75,
+          "r": 30.8
+        },
+        {
+          "x": 245,
+          "y": 76,
+          "r": 31.2
+        },
+        {
+          "x": 246,
+          "y": 76,
+          "r": 31.2
+        },
+        {
+          "x": 248,
+          "y": 76,
+          "r": 31.6
+        }
+      ],
+      "pet": [
+        {
+          "x": 245,
+          "y": 75,
+          "r": 30.8
+        },
+        {
+          "x": 255,
+          "y": 100,
+          "r": 31.4
+        },
+        {
+          "x": 198,
+          "y": 79,
+          "r": 29.6
+        },
+        {
+          "x": 199,
+          "y": 83,
+          "r": 30.0
+        },
+        {
+          "x": 198,
+          "y": 79,
+          "r": 29.6
+        },
+        {
+          "x": 245,
+          "y": 75,
+          "r": 30.8
+        }
+      ]
+    },
+    "layers": {
+      "underband": {
+        "image": "parrot-underband@2x.png",
+        "use": "ground",
+        "draw": "under the bird",
+        "note": "grounded frames: the white border and dark outer line the main sheet leaves out below the belly line. On the ground (taskbar, window top) draw it under the bird: the plain bordered look. Leave it out on the branch"
+      },
+      "note": "same size and cell layout as this sheet (frame rects from frames[]); empty where a frame has none. The main sheet alone is the perch look",
+      "frontGrip": {
+        "image": "parrot-grip@2x.png",
+        "use": "perch",
+        "draw": "over the bird",
+        "note": "frames on the branch (the grounded frames of rows idle, perch, sleep, pet, wake, land, takeoff, talk, idle_preen, happy): the branch's front face under each toe, cut so it hides the bottom ~35% of each toe. Draw it exactly like the bird cell (same place, mirrored, rowDy included), after the bird. Empty where a frame has none"
+      }
+    },
+    "feetBottom": {
+      "idle": [
+        243,
+        243,
+        243,
+        243
+      ],
+      "idle_blink": [
+        243,
+        243,
+        243
+      ],
+      "idle_preen": [
+        245,
+        245,
+        245,
+        245,
+        245,
+        245,
+        245,
+        245
+      ],
+      "walk": [
+        243,
+        236,
+        236,
+        236,
+        243,
+        243,
+        243,
+        243
+      ],
+      "takeoff": [
+        243,
+        243,
+        243,
+        null,
+        null
+      ],
+      "fly": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "land": [
+        null,
+        null,
+        247,
+        243,
+        243
+      ],
+      "perch": [
+        243,
+        243,
+        243,
+        243
+      ],
+      "sleep": [
+        243,
+        243,
+        243,
+        243
+      ],
+      "talk": [
+        243,
+        243,
+        243,
+        243,
+        243,
+        243
+      ],
+      "drag": [
+        null,
+        null,
+        null,
+        null
+      ],
+      "wake": [
+        243,
+        243,
+        243,
+        243,
+        243
+      ],
+      "peck": [
+        243,
+        243,
+        243,
+        243,
+        243,
+        243
+      ],
+      "happy": [
+        243,
+        246,
+        243,
+        243,
+        243,
+        246,
+        243,
+        243
+      ],
+      "sad": [
+        277,
+        277,
+        277,
+        277,
+        277,
+        277
+      ],
+      "yawn": [
+        272,
+        269,
+        270,
+        270,
+        280,
+        280,
+        272,
+        272
+      ],
+      "droopy_idle": [
+        280,
+        280,
+        280,
+        280,
+        280,
+        280
+      ],
+      "pet": [
+        243,
+        245,
+        244,
+        244,
+        243,
+        243
+      ]
+    },
+    "feetBottomNote": "grounded frames (null: airborne or drag): y of the bird's lowest px (alpha > 127, the main sheet: toes, or the belly where it rests lower) in that frame's cell, px at this scale, measured at this scale; compare with meta.baseline to check placement",
+    "contact": {
+      "idle": [
+        {
+          "cx": 172.5,
+          "w": 46.0
+        },
+        {
+          "cx": 179.5,
+          "w": 48.0
+        },
+        {
+          "cx": 173.5,
+          "w": 48.0
+        },
+        {
+          "cx": 173.5,
+          "w": 48.0
+        }
+      ],
+      "idle_blink": [
+        {
+          "cx": 162.5,
+          "w": 30.0
+        },
+        {
+          "cx": 162.5,
+          "w": 30.0
+        },
+        {
+          "cx": 162.5,
+          "w": 30.0
+        }
+      ],
+      "idle_preen": [
+        {
+          "cx": 175.5,
+          "w": 48.0
+        },
+        {
+          "cx": 173.5,
+          "w": 48.0
+        },
+        {
+          "cx": 172.5,
+          "w": 54.0
+        },
+        {
+          "cx": 173.5,
+          "w": 48.0
+        },
+        {
+          "cx": 172.5,
+          "w": 54.0
+        },
+        {
+          "cx": 173.5,
+          "w": 48.0
+        },
+        {
+          "cx": 172.5,
+          "w": 54.0
+        },
+        {
+          "cx": 175.5,
+          "w": 48.0
+        }
+      ],
+      "walk": [
+        {
+          "cx": 152.5,
+          "w": 46.0
+        },
+        {
+          "cx": 197.5,
+          "w": 92.0
+        },
+        {
+          "cx": 202.5,
+          "w": 62.0
+        },
+        {
+          "cx": 196.5,
+          "w": 54.0
+        },
+        {
+          "cx": 192.5,
+          "w": 46.0
+        },
+        {
+          "cx": 183.5,
+          "w": 48.0
+        },
+        {
+          "cx": 172.5,
+          "w": 46.0
+        },
+        {
+          "cx": 162.5,
+          "w": 46.0
+        }
+      ],
+      "takeoff": [
+        {
+          "cx": 172.5,
+          "w": 46.0
+        },
+        {
+          "cx": 162.5,
+          "w": 30.0
+        },
+        {
+          "cx": 171.5,
+          "w": 20.0
+        },
+        null,
+        null
+      ],
+      "fly": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "land": [
+        null,
+        null,
+        {
+          "cx": 176.5,
+          "w": 58.0
+        },
+        {
+          "cx": 166.5,
+          "w": 34.0
+        },
+        {
+          "cx": 172.5,
+          "w": 46.0
+        }
+      ],
+      "perch": [
+        {
+          "cx": 172.5,
+          "w": 46.0
+        },
+        {
+          "cx": 179.5,
+          "w": 48.0
+        },
+        {
+          "cx": 173.5,
+          "w": 48.0
+        },
+        {
+          "cx": 173.5,
+          "w": 48.0
+        }
+      ],
+      "sleep": [
+        {
+          "cx": 160.5,
+          "w": 58.0
+        },
+        {
+          "cx": 160.5,
+          "w": 54.0
+        },
+        {
+          "cx": 159.5,
+          "w": 60.0
+        },
+        {
+          "cx": 158.5,
+          "w": 58.0
+        }
+      ],
+      "talk": [
+        {
+          "cx": 171.5,
+          "w": 48.0
+        },
+        {
+          "cx": 167.5,
+          "w": 56.0
+        },
+        {
+          "cx": 181.5,
+          "w": 84.0
+        },
+        {
+          "cx": 167.5,
+          "w": 56.0
+        },
+        {
+          "cx": 181.5,
+          "w": 84.0
+        },
+        {
+          "cx": 167.5,
+          "w": 56.0
+        }
+      ],
+      "drag": [
+        null,
+        null,
+        null,
+        null
+      ],
+      "wake": [
+        {
+          "cx": 159.5,
+          "w": 60.0
+        },
+        {
+          "cx": 158.5,
+          "w": 58.0
+        },
+        {
+          "cx": 170.5,
+          "w": 34.0
+        },
+        {
+          "cx": 176.5,
+          "w": 34.0
+        },
+        {
+          "cx": 178.5,
+          "w": 34.0
+        }
+      ],
+      "peck": [
+        {
+          "cx": 172.5,
+          "w": 46.0
+        },
+        {
+          "cx": 151.5,
+          "w": 32.0
+        },
+        {
+          "cx": 150.5,
+          "w": 30.0
+        },
+        {
+          "cx": 151.5,
+          "w": 32.0
+        },
+        {
+          "cx": 150.5,
+          "w": 30.0
+        },
+        {
+          "cx": 172.5,
+          "w": 46.0
+        }
+      ],
+      "happy": [
+        {
+          "cx": 170.5,
+          "w": 34.0
+        },
+        {
+          "cx": 176.5,
+          "w": 26.0
+        },
+        {
+          "cx": 166.5,
+          "w": 14.0
+        },
+        {
+          "cx": 167.5,
+          "w": 48.0
+        },
+        {
+          "cx": 166.5,
+          "w": 14.0
+        },
+        {
+          "cx": 176.5,
+          "w": 26.0
+        },
+        {
+          "cx": 166.5,
+          "w": 14.0
+        },
+        {
+          "cx": 167.5,
+          "w": 48.0
+        }
+      ],
+      "sad": [
+        {
+          "cx": 138.5,
+          "w": 50.0
+        },
+        {
+          "cx": 138.5,
+          "w": 50.0
+        },
+        {
+          "cx": 138.5,
+          "w": 50.0
+        },
+        {
+          "cx": 138.5,
+          "w": 50.0
+        },
+        {
+          "cx": 138.5,
+          "w": 50.0
+        },
+        {
+          "cx": 138.5,
+          "w": 50.0
+        }
+      ],
+      "yawn": [
+        {
+          "cx": 179.5,
+          "w": 76.0
+        },
+        {
+          "cx": 136.5,
+          "w": 62.0
+        },
+        {
+          "cx": 164.5,
+          "w": 50.0
+        },
+        {
+          "cx": 164.5,
+          "w": 50.0
+        },
+        {
+          "cx": 178.5,
+          "w": 54.0
+        },
+        {
+          "cx": 178.5,
+          "w": 54.0
+        },
+        {
+          "cx": 179.5,
+          "w": 76.0
+        },
+        {
+          "cx": 179.5,
+          "w": 76.0
+        }
+      ],
+      "droopy_idle": [
+        {
+          "cx": 178.5,
+          "w": 54.0
+        },
+        {
+          "cx": 178.5,
+          "w": 54.0
+        },
+        {
+          "cx": 178.5,
+          "w": 54.0
+        },
+        {
+          "cx": 178.5,
+          "w": 54.0
+        },
+        {
+          "cx": 178.5,
+          "w": 54.0
+        },
+        {
+          "cx": 178.5,
+          "w": 54.0
+        }
+      ],
+      "pet": [
+        {
+          "cx": 172.5,
+          "w": 46.0
+        },
+        {
+          "cx": 173.5,
+          "w": 48.0
+        },
+        {
+          "cx": 189.5,
+          "w": 48.0
+        },
+        {
+          "cx": 189.5,
+          "w": 48.0
+        },
+        {
+          "cx": 188.5,
+          "w": 46.0
+        },
+        {
+          "cx": 172.5,
+          "w": 46.0
+        }
+      ]
+    },
+    "contactNote": "grounded frames (null: airborne or drag): the bird's footprint: its toes and belly bottom within 3 px above its lowest point near the feet line (meta.baseline; a far foot planted alone sits a little above it): horizontal centre cx and width w in that frame's cell, measured at 1x and scaled (px at this scale), so every scale agrees",
+    "headNote": "rows idle, walk, perch, pet: head centre (x, y) and radius r in that frame's cell, px at this scale: the largest circle inside the bird's outline whose centre is within 2.5 eye radii of the eye (the eye from meta.eyes); null where no eye is found",
+    "loops": {
+      "pet": {
+        "from": 2,
+        "to": 3
+      }
+    },
+    "lidColour": "#f3e7f1",
+    "eyesNote": "per awake row and frame: eye centre (x, y) and radius r in that frame's cell, px at this scale; open=false where the art already shows the eye shut; null where no eye is visible",
+    "walkSpeed": {
+      "pxPerFrame": 10.0,
+      "stepPx": 40.0,
+      "note": "move the sprite forward this much per frame so planted feet do not slide"
+    },
+    "branch": {
+      "image": "branch@2x.png",
+      "perchX": 151,
+      "perchY": 49,
+      "sinkPx": 18,
+      "rowDy": {
+        "idle": 0,
+        "idle_preen": -3,
+        "takeoff": -2,
+        "land": -2,
+        "perch": 0,
+        "sleep": 5,
+        "talk": -2,
+        "wake": 4,
+        "happy": -1,
+        "pet": -2
+      },
+      "shadow": {
+        "image": "branch-shadow@2x.png",
+        "x": 85,
+        "y": 30,
+        "w": 121,
+        "h": 17
+      },
+      "outlinePx": 5.0,
+      "drawOrder": [
+        "branch",
+        "shadow",
+        "bird (mirrored)",
+        "frontGrip (mirrored)"
+      ],
+      "w": 324,
+      "h": 164,
+      "edge": "right",
+      "birdFeetX": 154,
+      "note": "a free-standing perch: both ends are rounded, so it looks whole wherever it stands (a host may still run its right end off the screen's edge). Perched, the bird always faces into the screen: draw its cell mirrored, and every x here (birdFeetX too) is in the mirrored cell. Cell left = branch left + perchX - birdFeetX; cell top = branch top + round(perchY - meta.baseline) + rowDy[row] (0 for a row not listed; it may be negative). There every toe reaches 2 px (1x) into the bark fill below the branch's top outline (outlinePx thick), and sleep's belly onto the fill. Draw order: branch; shadow.image at (shadow.x, shadow.y) in branch px; the bird (mirrored, no underband); then meta.layers.frontGrip's cell for the same frame, drawn exactly like the bird cell, so the toes wrap round the bark"
+    }
+  }
+}

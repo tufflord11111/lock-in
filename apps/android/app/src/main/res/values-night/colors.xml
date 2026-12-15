@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The widget at night: an ink card with paper writing. The app itself stays on paper. -->
+    <color name="widget_paper">#1F2A3A</color>
+    <color name="widget_ink">#FBF7EA</color>
+    <color name="widget_secondary">#C9D6E8</color>
+    <color name="widget_label">#9DBBE3</color>
+    <color name="widget_accent">#F5C64A</color>
+    <color name="widget_primary">#6A9BD8</color>
+    <color name="widget_on_primary">#1F2A3A</color>
+    <color name="widget_outline">#B9CBE3</color>
+    <color name="widget_dot_off">#4A5A70</color>
+</resources>

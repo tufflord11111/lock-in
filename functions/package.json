@@ -1,0 +1,29 @@
+{
+  "name": "lock-in-functions",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Cloud Functions for Lock-In: entitlements, Play billing, sync wake-ups. Emulator only until deployed with an explicit OK.",
+  "main": "build/src/index.js",
+  "engines": {
+    "node": "24"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test \"build/test/**/*.test.js\"",
+    "test:emu": "npm run build && firebase --project demo-lockin emulators:exec --only database \"node --test build/test/emu/billing.emu.js\"",
+    "legacy:dry": "npm run build && node build/scripts/legacyGrandfather.js",
+    "emulate": "npm run build && firebase --project demo-lockin emulators:start --only functions,database,auth",
+    "e2e": "npm run build && firebase --project demo-lockin emulators:exec --only functions,database \"node test-e2e/wake.e2e.cjs\""
+  },
+  "dependencies": {
+    "@googleapis/androidpublisher": "^42.4.0",
+    "firebase-admin": "^14.5.1",
+    "firebase-functions": "^7.4.0",
+    "google-auth-library": "^11.4.0",
+    "stripe": "^23.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.6.0"
+  }
+}
